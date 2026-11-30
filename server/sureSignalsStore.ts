@@ -62,7 +62,7 @@ function normalizeEntry(raw: SureSignalEntry): SureSignalEntry {
     setupScore: typeof raw.setupScore === 'number' ? raw.setupScore : Math.round(raw.confidencePct ?? 0),
     scoreCategory:
       raw.scoreCategory ??
-      ((raw.setupScore ?? raw.confidencePct ?? 0) >= 85 ? 'STRONG SIGNAL' : 'VALID SIGNAL'),
+      ((raw.setupScore ?? raw.confidencePct ?? 0) >= 82 ? 'STRONG SIGNAL' : 'VALID SIGNAL'),
     riskRewardRatio: raw.riskRewardRatio ?? raw.tradeLevels?.rewardRiskRatio1 ?? '1 : 1.50',
     durationMs: computedDuration,
   };

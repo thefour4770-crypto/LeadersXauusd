@@ -592,7 +592,7 @@ function detectSweepAndRetest5m(
   // and latest close stays near value (not already overextended far from EMA21).
   let retestConfirmed = false;
   const tolerance = atr * 0.4;
-  const pullbackBars = recentWindow.slice(Math.max(0, recentWindow.length - 5));
+  const pullbackBars = recentWindow.slice(Math.max(0, recentWindow.length - 8));
 
   if (expectedDirection === 'BULLISH' || liquiditySweep === 'BULLISH_SWEEP') {
     const testedDemand =
@@ -1178,7 +1178,7 @@ export function getSureSessionLiquidityBlockReason(nowMs = Date.now()): string |
 }
 
 function scoreCategoryFromScore(score: number): SetupScoreCategory {
-  if (score >= 85) return 'STRONG SIGNAL';
+  if (score >= 82) return 'STRONG SIGNAL';
   if (score >= 75) return 'VALID SIGNAL';
   if (score >= 60) return 'WAIT';
   return 'NO TRADE';
@@ -1413,7 +1413,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   const fullClusterBull1H = emaBull1H && smaBull1H && stDir1H > 0 && longTermBull1H;
   const fullClusterBear1H = emaBear1H && smaBear1H && stDir1H < 0 && longTermBear1H;
 
-  const minAdx1H = mode === 'SURE' ? 20 : 18;
+  const minAdx1H = mode === 'SURE' ? 19 : 18;
   const diSpreadBull = plusDI1H != null && minusDI1H != null ? plusDI1H - minusDI1H : -999;
   const diSpreadBear = plusDI1H != null && minusDI1H != null ? minusDI1H - plusDI1H : -999;
   const adxOkStandard1H = adxVal1H != null && adxVal1H >= minAdx1H;
@@ -1581,7 +1581,9 @@ export function evaluateStrictMultiTimeframeStrategy(
       : telemetryDir === 'BEARISH'
       ? macd15m.hist != null &&
         (macd15m.hist < 0 ||
-          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
+          (macd15m.prevHist != null &&
+            macd15m.hist < macd15m.prevHist &&
+            (mode === 'ANALYSIS' || macd15m.hist <= 0.8)))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&
@@ -1731,13 +1733,26 @@ export function evaluateStrictMultiTimeframeStrategy(
 
   // Gate 4 evaluates 5M setup, liquidity sweep/retest, and anti-chasing against telemetryDir
   // (Gate 2 & Gate 3 independently enforce 1H trend & 15M agreement before any entry fires)
+  const cleanContinuation5m =
+    st5mMatchesDir &&
+    ema9_5m != null &&
+    ema21_5m != null &&
+    (telemetryDir === 'BULLISH'
+      ? ema9_5m > ema21_5m &&
+        (ema50_5m == null || ema21_5m >= ema50_5m) &&
+        emaDist5mInAtr >= -0.2 &&
+        emaDist5mInAtr <= 1.2
+      : ema9_5m < ema21_5m &&
+        (ema50_5m == null || ema21_5m <= ema50_5m) &&
+        emaDist5mInAtr >= -0.2 &&
+        emaDist5mInAtr <= 1.2);
   const setupComplete =
     telemetryDir !== 'NEUTRAL' &&
     direction5m !== 'NEUTRAL' &&
     volatilityRegime5m === 'VALID' &&
     notChasing5m &&
     (mode === 'SURE'
-      ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed
+      ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed || cleanContinuation5m
       : sweepRetest5m.retestConfirmed || sweepMatchesTelemetry || st5mMatchesDir);
 
   let score5mSetup = 0;
@@ -1757,6 +1772,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   else if (sweepMatchesTelemetry && direction5m !== 'NEUTRAL') scoreSweepRetest = 11;
   else if (sweepRetest5m.retestConfirmed && direction5m !== 'NEUTRAL') scoreSweepRetest = 11;
   else if (sweepMatchesTelemetry || sweepRetest5m.retestConfirmed) scoreSweepRetest = 8;
+  else if (cleanContinuation5m && direction5m !== 'NEUTRAL') scoreSweepRetest = 8;
 
   const setup5M: Setup5MSummary = {
     direction: direction5m,
@@ -1808,15 +1824,15 @@ export function evaluateStrictMultiTimeframeStrategy(
   const bodyRatio1m = Math.abs(lastClosed1m.close - lastClosed1m.open) / barRange1m;
   const upperWickRatio1m = (lastClosed1m.high - Math.max(lastClosed1m.open, lastClosed1m.close)) / barRange1m;
   const lowerWickRatio1m = (Math.min(lastClosed1m.open, lastClosed1m.close) - lastClosed1m.low) / barRange1m;
-  const minBodyRatio1m = mode === 'SURE' ? 0.2 : 0.18;
+  const minBodyRatio1m = mode === 'SURE' ? 0.08 : 0.08;
   const closedBullCandle =
     lastClosed1m.close > lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || upperWickRatio1m <= 0.48);
+    (mode === 'ANALYSIS' || upperWickRatio1m <= 0.52);
   const closedBearCandle =
     lastClosed1m.close < lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || lowerWickRatio1m <= 0.48);
+    (mode === 'ANALYSIS' || lowerWickRatio1m <= 0.52);
 
   const emaAligned1m =
     telemetryDir === 'BULLISH'
@@ -1830,13 +1846,19 @@ export function evaluateStrictMultiTimeframeStrategy(
       : telemetryDir === 'BEARISH'
       ? ema9_1m != null && ema21_1m != null && lastClosed1m.close < ema9_1m && lastClosed1m.close < ema21_1m
       : false;
+  const emaPullbackAligned1m =
+    telemetryDir === 'BULLISH'
+      ? ema9_1m != null && ema21_1m != null && ema9_1m >= ema21_1m && lastClosed1m.close > ema21_1m
+      : telemetryDir === 'BEARISH'
+      ? ema9_1m != null && ema21_1m != null && ema9_1m <= ema21_1m && lastClosed1m.close < ema21_1m
+      : false;
   const supertrendAligned1m =
     telemetryDir === 'BULLISH' ? stDir1m > 0 : telemetryDir === 'BEARISH' ? stDir1m < 0 : false;
   const rsiMomentumOk1m =
     telemetryDir === 'BULLISH'
-      ? rsi1m != null && rsi1m >= 40 && rsi1m <= (mode === 'SURE' ? 76 : 80)
+      ? rsi1m != null && rsi1m >= 38 && rsi1m <= (mode === 'SURE' ? 78 : 80)
       : telemetryDir === 'BEARISH'
-      ? rsi1m != null && rsi1m >= (mode === 'SURE' ? 24 : 20) && rsi1m <= 60
+      ? rsi1m != null && rsi1m >= (mode === 'SURE' ? 22 : 20) && rsi1m <= 62
       : false;
   const macdMomentumOk1m =
     telemetryDir === 'BULLISH'
@@ -1928,7 +1950,7 @@ export function evaluateStrictMultiTimeframeStrategy(
     futuresSpotDriftOk &&
     (mode === 'ANALYSIS'
       ? (emaAligned1m || supertrendAligned1m) && dmiAligned1m && (rsiMomentumOk1m || macdMomentumOk1m)
-      : (emaAligned1m || priceClearedEmas1m) &&
+      : (emaAligned1m || priceClearedEmas1m || (emaPullbackAligned1m && rsiMomentumOk1m && macdMomentumOk1m)) &&
         supertrendAligned1m &&
         dmiAligned1m &&
         (rsiMomentumOk1m || macdMomentumOk1m) &&
@@ -2051,7 +2073,7 @@ export function evaluateStrictMultiTimeframeStrategy(
     const spotSweepLevel =
       sweepRetest5m.sweepLevel != null ? translateToSpot(datasets.tf5m, sweepRetest5m.sweepLevel) : null;
 
-    const recent10Bars5m = closed5m.slice(-10);
+    const recent10Bars5m = closed5m.slice(-7);
     const recent10Floor5m =
       recent10Bars5m.length > 0
         ? Math.min(...recent10Bars5m.map((c) => translateToSpot(datasets.tf5m, c.low)))
@@ -2112,10 +2134,10 @@ export function evaluateStrictMultiTimeframeStrategy(
       const targetPool = Array.from(new Set([...spotResistances5m, ...majorResistances])).sort((a, b) => a - b);
       const structuralTarget = targetPool.find((r) => r >= minTarget && r <= maxTarget);
       // Reject if an untouched major 1H resistance wall blocks clear upside
-      // (1.40R for fresh <18h/climax walls or 1.20R for older >=18h 1H pivots in SURE, 1.15R in ANALYSIS)
+      // (1.15R for <18h/climax walls or 1.12R for older >=18h 1H pivots in SURE, 1.15R in ANALYSIS)
       const blockingWall = macroWallResistances.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.isRecentClimax ? 1.4 : w.ageBars < 18 ? 1.2 : 1.15) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
@@ -2204,7 +2226,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       const structuralTarget = targetPool.find((s) => s <= minTarget && s >= maxTarget);
       const blockingWall = macroWallSupports.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.isRecentClimax ? 1.4 : w.ageBars < 18 ? 1.2 : 1.15) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
@@ -2253,7 +2275,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   );
   const totalScore = Math.min(bias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
   const scoreCategory = scoreCategoryFromScore(totalScore);
-  const minScoreRequired = mode === 'SURE' ? 85 : 75;
+  const minScoreRequired = mode === 'SURE' ? 82 : 75;
 
   const scoreBreakdown: ScoreBreakdownItem[] = [
     {

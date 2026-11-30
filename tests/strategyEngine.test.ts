@@ -577,7 +577,7 @@ test('8. SURE persistent one-active-signal lock, immutability & history stats (e
   }
 });
 
-test('9. SURE Auto Scanner enforces stricter >= 85/100 threshold & rejects weaker ANALYSIS setups', () => {
+test('9. SURE Auto Scanner enforces stricter >= 82/100 threshold & rejects weaker ANALYSIS setups', () => {
   const indicators = createAutoPerfectIndicators();
   const bull = buildBullishDatasets(3780);
 
@@ -589,7 +589,7 @@ test('9. SURE Auto Scanner enforces stricter >= 85/100 threshold & rejects weake
     nowMs: NOW_MS,
   });
 
-  assert.ok(surePass.evaluation.totalScore >= 85, `Expected SURE score >= 85, got ${surePass.evaluation.totalScore}`);
+  assert.ok(surePass.evaluation.totalScore >= 82, `Expected SURE score >= 82, got ${surePass.evaluation.totalScore}`);
   assert.equal(surePass.evaluation.action, 'BUY');
   assert.equal(surePass.evaluation.scoreCategory, 'STRONG SIGNAL');
   assert.ok(surePass.tradeLevels);
