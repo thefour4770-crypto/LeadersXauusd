@@ -2473,4 +2473,48 @@ test('42. Gate 1 approves first post-break market open hour while 1m is live and
   assert.equal(res.evaluation.mandatoryGates[0].passed, true);
 });
 
+test('43. SURE Gate 4 blocks BUY/SELL entries immediately after 15M >=68% rejection wick or 5M >=0.55xATR opposing candle', () => {
+  const indicators = createAutoPerfectIndicators();
 
+  // Case A: Latest closed 15M candle printed an 85% upper shooting-star wick above entry
+  const bull15mWick = buildBullishDatasets(3780);
+  const c15m = bull15mWick.datasets.tf15m.candles.map((c) => ({ ...c }));
+  const last15 = c15m[c15m.length - 1];
+  const wickPeak = Math.max(last15.close, bull15mWick.quote.mid) + 6.5;
+  c15m[c15m.length - 1] = {
+    ...last15,
+    open: Number((last15.close - 0.35).toFixed(2)),
+    low: Number((last15.close - 0.45).toFixed(2)),
+    high: Number(wickPeak.toFixed(2)), // >= 85% upper rejection wick above entry
+  };
+  const res15mWickBlocked = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull15mWick.datasets, tf15m: makeDataset('15m', c15m) },
+    quote: bull15mWick.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(res15mWickBlocked.evaluation.action, 'BUY');
+  assert.equal(res15mWickBlocked.evaluation.mandatoryGates[3].passed, false);
+  assert.ok(res15mWickBlocked.evaluation.mandatoryGates[3].detail.includes('opposing rejection wick'));
+
+  // Case B: Latest closed 5M candle moved strongly bearish (>= 0.55x ATR5m) right before BUY probe
+  const bull5mBear = buildBullishDatasets(3780);
+  const c5m = bull5mBear.datasets.tf5m.candles.map((c) => ({ ...c }));
+  const last5 = c5m[c5m.length - 1];
+  c5m[c5m.length - 1] = {
+    ...last5,
+    open: Number((last5.close + 3.2).toFixed(2)),
+    high: Number(Math.max(last5.high, last5.close + 3.4).toFixed(2)),
+  };
+  const res5mBearBlocked = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull5mBear.datasets, tf5m: makeDataset('5m', c5m) },
+    quote: bull5mBear.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(res5mBearBlocked.evaluation.action, 'BUY');
+  assert.equal(res5mBearBlocked.evaluation.mandatoryGates[3].passed, false);
+  assert.ok(res5mBearBlocked.evaluation.mandatoryGates[3].detail.includes('moved strongly against BULLISH'));
+});

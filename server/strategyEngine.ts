@@ -1746,11 +1746,45 @@ export function evaluateStrictMultiTimeframeStrategy(
         (ema50_5m == null || ema21_5m <= ema50_5m) &&
         emaDist5mInAtr >= -0.2 &&
         emaDist5mInAtr <= 1.2);
+  const lastClosed5m = closed5m[closed5m.length - 1];
+  const opposingBody5m =
+    telemetryDir === 'BULLISH'
+      ? lastClosed5m.open - lastClosed5m.close
+      : telemetryDir === 'BEARISH'
+      ? lastClosed5m.close - lastClosed5m.open
+      : 0;
+  const opposing5mCandleBlocked = mode === 'SURE' && opposingBody5m >= atr5mRaw * 0.55;
+
+  const lastClosed15mForWick = closed15m[closed15m.length - 1];
+  const range15mWick = lastClosed15mForWick ? Math.max(0.01, lastClosed15mForWick.high - lastClosed15mForWick.low) : 0;
+  const oppWickRatio15m =
+    lastClosed15mForWick && range15mWick > 0.01
+      ? telemetryDir === 'BULLISH'
+        ? (lastClosed15mForWick.high - Math.max(lastClosed15mForWick.open, lastClosed15mForWick.close)) / range15mWick
+        : telemetryDir === 'BEARISH'
+        ? (Math.min(lastClosed15mForWick.open, lastClosed15mForWick.close) - lastClosed15mForWick.low) / range15mWick
+        : 0
+      : 0;
+  const spot15mHigh = lastClosed15mForWick ? translateToSpot(datasets.tf15m, lastClosed15mForWick.high) : null;
+  const spot15mLow = lastClosed15mForWick ? translateToSpot(datasets.tf15m, lastClosed15mForWick.low) : null;
+  const rejection15mBlocked =
+    mode === 'SURE' &&
+    lastClosed15mForWick != null &&
+    range15mWick >= atr15mFor1HGuard * 0.4 &&
+    oppWickRatio15m >= 0.68 &&
+    (telemetryDir === 'BULLISH'
+      ? spot15mHigh != null && spotEntryProbe <= spot15mHigh
+      : telemetryDir === 'BEARISH'
+      ? spot15mLow != null && spotEntryProbe >= spot15mLow
+      : false);
+
   const setupComplete =
     telemetryDir !== 'NEUTRAL' &&
     direction5m !== 'NEUTRAL' &&
     volatilityRegime5m === 'VALID' &&
     notChasing5m &&
+    !opposing5mCandleBlocked &&
+    !rejection15mBlocked &&
     (mode === 'SURE'
       ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed || cleanContinuation5m
       : sweepRetest5m.retestConfirmed || sweepMatchesTelemetry || st5mMatchesDir);
@@ -1799,6 +1833,10 @@ export function evaluateStrictMultiTimeframeStrategy(
     setupComplete,
     summary: setupComplete
       ? `5M ${direction5m} setup validated (Sweep:${sweepRetest5m.liquiditySweep}, Retest:${sweepRetest5m.retestConfirmed ? 'YES' : 'NO'}, ATR $${atr5mRaw.toFixed(2)}).`
+      : rejection15mBlocked
+      ? `Blocked: latest closed 15M bar printed ${Math.round(oppWickRatio15m * 100)}% opposing rejection wick without breakout.`
+      : opposing5mCandleBlocked
+      ? `Blocked: latest closed 5M candle moved strongly against ${telemetryDir} (${(opposingBody5m / atr5mRaw).toFixed(2)}×ATR).`
       : `5M setup incomplete (${direction5m}, Volatility:${volatilityRegime5m}, Sweep:${sweepRetest5m.liquiditySweep}, Retest:${sweepRetest5m.retestConfirmed ? 'YES' : 'NO'}).`,
   };
 
