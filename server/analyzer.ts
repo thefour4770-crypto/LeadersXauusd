@@ -101,11 +101,15 @@ export function isFreshSpotDataset(
 
 export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
   const nowSec = Math.floor(Date.now() / 1000);
-  const [spot1m, spot5m, spot15m, spot1mHistory] = await Promise.all([
+  const [spot1m, spot5m, spot15m, spot1mHistory, tv1H, tv15m, tv5m, tv1m] = await Promise.all([
     getPureSpotCandles('1m'),
     getPureSpotCandles('5m'),
     getPureSpotCandles('15m'),
     getRecordedSpot1mCandlesSince(nowSec - 7_200),
+    fetchTradingViewSpotCandles('1H').catch(() => null),
+    fetchTradingViewSpotCandles('15m').catch(() => null),
+    fetchTradingViewSpotCandles('5m').catch(() => null),
+    fetchTradingViewSpotCandles('1m').catch(() => null),
   ]);
 
   const max1mAge = Math.max(240, TIMEFRAME_SECONDS['1m'] * 3);
@@ -115,6 +119,34 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
   const hasFresh1mSpot = isFreshSpotDataset(spot1m, '1m', max1mAge, nowSec, 60);
   const hasFresh5mSpot = isFreshSpotDataset(spot5m, '5m', max5mAge, nowSec, 60);
   const hasFresh15mSpot = isFreshSpotDataset(spot15m, '15m', max15mAge, nowSec, 30);
+
+  const isTvWindowFresh = (
+    ds: CandleDataset | null,
+    tf: '1m' | '5m' | '15m' | '1H'
+  ): ds is CandleDataset => {
+    if (!ds || ds.candles.length < 30 || ds.freshness === 'UNAVAILABLE') return false;
+    const { closed } = sliceClosedCandles(ds.candles, tf, nowSec);
+    const lastClosed = closed[closed.length - 1];
+    if (!lastClosed) return false;
+    const maxAllowedLag =
+      tf === '1m' ? 240 : tf === '5m' ? 600 : tf === '15m' ? 1_800 : 7_200;
+    return nowSec - lastClosed.time <= maxAllowedLag;
+  };
+
+  if (
+    isTvWindowFresh(tv1H, '1H') &&
+    isTvWindowFresh(tv15m, '15m') &&
+    isTvWindowFresh(tv5m, '5m') &&
+    (isTvWindowFresh(tv1m, '1m') || (hasFresh1mSpot && spot1m))
+  ) {
+    return {
+      tf1H: tv1H,
+      tf15m: tv15m,
+      tf5m: tv5m,
+      tf1m: isTvWindowFresh(tv1m, '1m') ? tv1m : spot1m!,
+      spot1mHistory,
+    };
+  }
 
   const isFuturesWindowFresh = (ds: CandleDataset | null, tf: '1m' | '5m' | '15m' | '1H'): boolean => {
     if (!ds || ds.candles.length < 30) return false;
@@ -136,7 +168,7 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
     return null;
   });
 
-  // Fetch 1H/15m/5m in parallel (tolerate per-TF failures cleanly so global Spot OHLC fallback can take over on COMEX holidays/outages)
+  // Fetch 1H/15m/5m in parallel (tolerate per-TF failures cleanly so Spot OHLC fallback can take over on holidays/outages)
   const [rawF1H, rawF15m, rawF5m] = await Promise.all([
     fetchPureFuturesCandles('1H').catch(() => null),
     fetchPureFuturesCandles('15m').catch(() => null),
@@ -148,21 +180,12 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
   const futures5mOk = isFuturesWindowFresh(rawF5m, '5m');
   const futures1mOk = isFuturesWindowFresh(rawF1m, '1m');
 
-  // If 1H COMEX GC=F is halted/stale (>2h) or both 15m+5m COMEX feeds are halted while live Spot FX is open,
-  // switch ALL 4 strategy timeframes consistently onto real-time Spot XAU/USD OHLC so Chrome/PWA & all gates share one Spot scale.
   const needsUnifiedSpotFallback =
     !futures1HOk ||
     (!futures15mOk && !hasFresh15mSpot) ||
     (!futures5mOk && !hasFresh5mSpot);
 
   if (needsUnifiedSpotFallback) {
-    const [tv1H, tv15m, tv5m, tv1m] = await Promise.all([
-      fetchTradingViewSpotCandles('1H'),
-      fetchTradingViewSpotCandles('15m'),
-      fetchTradingViewSpotCandles('5m'),
-      fetchTradingViewSpotCandles('1m'),
-    ]);
-
     const tv1HTime = tv1H?.candles[tv1H.candles.length - 1]?.time ?? 0;
     const f1HTime = rawF1H?.candles[rawF1H.candles.length - 1]?.time ?? 0;
 
@@ -181,20 +204,20 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
   if (!futures1mOk) {
     if (hasFresh1mSpot && spot1m) {
       f1m = spot1m;
-    } else {
-      const tv1m = await fetchTradingViewSpotCandles('1m');
-      if (tv1m && (f1m == null || tv1m.candles[tv1m.candles.length - 1].time > f1m.candles[f1m.candles.length - 1].time)) {
-        f1m = tv1m;
-      } else if (!f1m && isFreshSpotDataset(spot1m, '1m', max1mAge, nowSec, 30) && spot1m) {
-        f1m = spot1m;
-      }
+    } else if (
+      tv1m &&
+      (f1m == null || tv1m.candles[tv1m.candles.length - 1].time > f1m.candles[f1m.candles.length - 1].time)
+    ) {
+      f1m = tv1m;
+    } else if (!f1m && isFreshSpotDataset(spot1m, '1m', max1mAge, nowSec, 30) && spot1m) {
+      f1m = spot1m;
     }
   }
   if (!f1m) {
     throw f1mErr instanceof Error ? f1mErr : new Error('1m candles unavailable');
   }
 
-  const f1H = rawF1H ?? (await fetchTradingViewSpotCandles('1H'));
+  const f1H = rawF1H ?? tv1H;
   if (!f1H) {
     throw new Error('1H candles unavailable');
   }
@@ -204,7 +227,7 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
     if (hasFresh15mSpot && spot15m) {
       f15m = spot15m;
     } else if (!f15m) {
-      f15m = await fetchTradingViewSpotCandles('15m');
+      f15m = tv15m;
     }
   }
   if (!f15m) {
@@ -216,7 +239,7 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
     if (hasFresh5mSpot && spot5m) {
       f5m = spot5m;
     } else if (!f5m) {
-      f5m = await fetchTradingViewSpotCandles('5m');
+      f5m = tv5m;
     }
   }
   if (!f5m) {

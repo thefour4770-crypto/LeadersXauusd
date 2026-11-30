@@ -1947,11 +1947,18 @@ export function evaluateStrictMultiTimeframeStrategy(
   let riskGateDetail = 'No clear directional bias for stop/target sizing.';
 
   if (candidateDirection !== 'NONE') {
-    const minStopDist = Math.max(0.8, Number((atr5mRaw * (mode === 'SURE' ? 1.45 : 0.85)).toFixed(2)));
     const maxStopDist =
       mode === 'SURE'
         ? Math.min(14.8, Math.max(13.5, Number((atr5mRaw * 2.9).toFixed(2))))
-        : Math.max(minStopDist + 1, Number((atr5mRaw * 3.9).toFixed(2)));
+        : Math.max(Math.max(0.8, Number((atr5mRaw * 0.85).toFixed(2))) + 1, Number((atr5mRaw * 3.9).toFixed(2)));
+    const minStopDist = Math.max(
+      0.8,
+      mode === 'SURE'
+        ? Math.min(Number((maxStopDist - 1.6).toFixed(2)), Number((atr5mRaw * 1.45).toFixed(2)))
+        : Number((atr5mRaw * 0.85).toFixed(2))
+    );
+    const atrChopCeiling = Math.max(9.8, Number((spotEntry * 0.00275).toFixed(2)));
+    const atrChopBlocked = mode === 'SURE' && atr5mRaw > atrChopCeiling;
     const sr15m = computeSupportResistance(closed15m);
     const sr1H = computeSupportResistance(closed1H);
     const liveProbe1HScale =
@@ -2018,15 +2025,17 @@ export function evaluateStrictMultiTimeframeStrategy(
         recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
         majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.4) ??
         null;
+      const noiseFloorDist = mode === 'SURE' ? Math.min(13.2, atr5mRaw * 1.65) : atr5mRaw * 0.95;
+      const fallbackStopDist = mode === 'SURE' ? Math.min(14.0, atr5mRaw * 2.0) : atr5mRaw * 1.6;
       const baseStop =
         structuralSupport != null
           ? Number(
               Math.min(
                 structuralSupport - atr5mRaw * 0.35,
-                spotEntry - atr5mRaw * (mode === 'SURE' ? 1.65 : 0.95)
+                spotEntry - noiseFloorDist
               ).toFixed(2)
             )
-          : Number((spotEntry - atr5mRaw * (mode === 'SURE' ? 2.0 : 1.6)).toFixed(2));
+          : Number((spotEntry - fallbackStopDist).toFixed(2));
       const rawStop =
         mode === 'SURE' && recent10Floor5m != null && recent10Floor5m < spotEntry
           ? Number(Math.min(baseStop, recent10Floor5m - atr5mRaw * 0.2).toFixed(2))
@@ -2052,9 +2061,12 @@ export function evaluateStrictMultiTimeframeStrategy(
       const rrValid = rrNum >= 1.5 && blockingWall == null;
 
       const sessionBlockReason = mode === 'SURE' ? getSureSessionLiquidityBlockReason(nowMs) : null;
-      riskGatePass = validStop && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
+      riskGatePass =
+        validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
       riskGateDetail = sessionBlockReason
         ? sessionBlockReason
+        : atrChopBlocked
+        ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
         : blockingWall != null
@@ -2099,15 +2111,17 @@ export function evaluateStrictMultiTimeframeStrategy(
         recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
         majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.4) ??
         null;
+      const noiseFloorDist = mode === 'SURE' ? Math.min(13.2, atr5mRaw * 1.65) : atr5mRaw * 0.95;
+      const fallbackStopDist = mode === 'SURE' ? Math.min(14.0, atr5mRaw * 2.0) : atr5mRaw * 1.6;
       const baseStop =
         structuralResistance != null
           ? Number(
               Math.max(
                 structuralResistance + atr5mRaw * 0.35,
-                spotEntry + atr5mRaw * (mode === 'SURE' ? 1.65 : 0.95)
+                spotEntry + noiseFloorDist
               ).toFixed(2)
             )
-          : Number((spotEntry + atr5mRaw * (mode === 'SURE' ? 2.0 : 1.6)).toFixed(2));
+          : Number((spotEntry + fallbackStopDist).toFixed(2));
       const rawStop =
         mode === 'SURE' && recent10Ceiling5m != null && recent10Ceiling5m > spotEntry
           ? Number(Math.max(baseStop, recent10Ceiling5m + atr5mRaw * 0.2).toFixed(2))
@@ -2130,9 +2144,12 @@ export function evaluateStrictMultiTimeframeStrategy(
       const rrValid = rrNum >= 1.5 && blockingWall == null;
 
       const sessionBlockReason = mode === 'SURE' ? getSureSessionLiquidityBlockReason(nowMs) : null;
-      riskGatePass = validStop && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
+      riskGatePass =
+        validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
       riskGateDetail = sessionBlockReason
         ? sessionBlockReason
+        : atrChopBlocked
+        ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
         : blockingWall != null

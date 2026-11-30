@@ -2325,7 +2325,69 @@ test('40. validateFeedIntegrity approves synchronized OANDA Spot OHLC and blocks
   );
 });
 
+test('41. SURE Gate 7 avoids deadlock at $3690 Gold normal session ATR (~$9.30) while still blocking extreme ATR chop', () => {
+  const indicators = createAutoPerfectIndicators();
 
+  // Normal elevated session volatility at ~$3690: ATR(5m) ~$9.30 with realistic ~$10.60 structural floor (<$14.80 SL corridor)
+  const bull = buildBullishDatasets(3690);
+  const anchor = bull.quote.mid;
+  const n5 = bull.datasets.tf5m.candles.length;
+  const c5mNormalVol = bull.datasets.tf5m.candles.map((c, idx) => {
+    const open = idx === n5 - 19 ? Number((c.close - 11.2).toFixed(2)) : c.open;
+    const baseLow =
+      idx === n5 - 19
+        ? Number((open - 0.35).toFixed(2))
+        : idx === n5 - 6
+        ? Number((anchor - 10.6).toFixed(2))
+        : c.low;
+    const low = Number(Math.min(baseLow, open, c.close).toFixed(2));
+    const high = Number(Math.max(c.high, open, c.close, low + 9.6).toFixed(2));
+    return {
+      ...c,
+      open,
+      high,
+      low,
+    };
+  });
 
+  const resNormalVol = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf5m: makeDataset('5m', c5mNormalVol) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
 
+  const riskGate = resNormalVol.evaluation.mandatoryGates.find((g) => g.label.includes('Risk Management'));
+  assert.equal(riskGate?.passed, true, `Expected Gate 7 to pass at ~$9.30 normal session ATR: ${riskGate?.detail}`);
+  assert.equal(resNormalVol.evaluation.action, 'BUY', `Expected full SURE BUY signal, blockers: ${resNormalVol.evaluation.blockers.join('; ')}`);
+  assert.ok(
+    resNormalVol.tradeLevels && resNormalVol.tradeLevels.atrValue >= 9.0,
+    `Expected atrValue >= 9.0, got ${resNormalVol.tradeLevels?.atrValue}`
+  );
+  assert.ok(resNormalVol.tradeLevels && resNormalVol.tradeLevels.riskPoints <= 14.8);
+  assert.ok(resNormalVol.tradeLevels && resNormalVol.tradeLevels.riskPoints >= 13.0);
+
+  // Extreme 5M chop at ~$3690: ATR(5m) > $10.15 ceiling must remain blocked in SURE mode
+  const c5mExtremeChop = bull.datasets.tf5m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 36) return c;
+    const mid = (c.high + c.low) / 2;
+    return {
+      ...c,
+      high: Number(Math.max(c.high, c.open, c.close, mid + 6.4).toFixed(2)),
+      low: Number(Math.min(c.low, c.open, c.close, mid - 6.4).toFixed(2)),
+    };
+  });
+
+  const resExtremeChop = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf5m: makeDataset('5m', c5mExtremeChop) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  const chopGate = resExtremeChop.evaluation.mandatoryGates.find((g) => g.label.includes('Risk Management'));
+  assert.equal(chopGate?.passed, false);
+  assert.notEqual(resExtremeChop.evaluation.action, 'BUY');
+});
 

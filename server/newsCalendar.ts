@@ -1098,34 +1098,43 @@ async function resolveMarketContextForNews(options?: {
   let candles1m = options?.candles1m ?? null;
 
   const nowSec = Math.floor(Date.now() / 1000);
+  const isContiguousFreshSpot = (candles: Candle[] | undefined, stepSec: number, maxAgeSec: number): boolean => {
+    if (!candles || candles.length < 20) return false;
+    const last = candles[candles.length - 1];
+    if (!last || nowSec - last.time > maxAgeSec) return false;
+    const tail = candles.slice(-20);
+    for (let i = 1; i < tail.length; i++) {
+      if (tail[i].time - tail[i - 1].time > stepSec * 4) return false;
+    }
+    return true;
+  };
+
   if (candles5m == null) {
     const spot5 = await getPureSpotCandles('5m').catch(() => null);
-    if (spot5 && spot5.candles.length >= 20) {
+    if (spot5 && spot5.freshness === 'LIVE' && isContiguousFreshSpot(spot5.candles, 300, 600)) {
       candles5m = spot5.candles;
     } else {
-      const f5 = await fetchPureFuturesCandles('5m').catch(() => null);
-      const f5Last = f5?.candles[f5.candles.length - 1]?.time ?? 0;
-      if (f5 && (quote?.freshness !== 'LIVE' || nowSec - f5Last <= 1_800)) {
-        candles5m = f5.candles;
+      const tv5 = await fetchTradingViewSpotCandles('5m').catch(() => null);
+      if (tv5 && tv5.candles.length >= 20 && tv5.freshness !== 'UNAVAILABLE') {
+        candles5m = tv5.candles;
       } else {
-        const tv5 = await fetchTradingViewSpotCandles('5m').catch(() => null);
-        candles5m = tv5?.candles ?? f5?.candles ?? null;
+        const f5 = await fetchPureFuturesCandles('5m').catch(() => null);
+        candles5m = f5?.candles ?? tv5?.candles ?? spot5?.candles ?? null;
       }
     }
   }
 
   if (candles1m == null) {
     const spot1 = await getPureSpotCandles('1m').catch(() => null);
-    if (spot1 && spot1.candles.length >= 20) {
+    if (spot1 && spot1.freshness === 'LIVE' && isContiguousFreshSpot(spot1.candles, 60, 180)) {
       candles1m = spot1.candles;
     } else {
-      const f1 = await fetchPureFuturesCandles('1m').catch(() => null);
-      const f1Last = f1?.candles[f1.candles.length - 1]?.time ?? 0;
-      if (f1 && (quote?.freshness !== 'LIVE' || nowSec - f1Last <= 900)) {
-        candles1m = f1.candles;
+      const tv1 = await fetchTradingViewSpotCandles('1m').catch(() => null);
+      if (tv1 && tv1.candles.length >= 20 && tv1.freshness !== 'UNAVAILABLE') {
+        candles1m = tv1.candles;
       } else {
-        const tv1 = await fetchTradingViewSpotCandles('1m').catch(() => null);
-        candles1m = tv1?.candles ?? f1?.candles ?? null;
+        const f1 = await fetchPureFuturesCandles('1m').catch(() => null);
+        candles1m = f1?.candles ?? tv1?.candles ?? spot1?.candles ?? null;
       }
     }
   }

@@ -887,7 +887,7 @@ async function fetchYahooCandlesBase(timeframe: Timeframe): Promise<CandleDatase
   const now = Date.now();
   const cached = rawYahooCache.get(timeframe);
   const crossesCandleBoundary =
-    (timeframe === '1m' || timeframe === '5m') &&
+    (timeframe === '1m' || timeframe === '5m' || timeframe === '15m' || timeframe === '1H') &&
     cached != null &&
     Math.floor(cached.fetchedAt / (cfg.seconds * 1000)) < Math.floor(now / (cfg.seconds * 1000)) &&
     now % (cfg.seconds * 1000) >= 2_500 &&
@@ -1111,7 +1111,7 @@ export async function fetchPureFuturesCandles(timeframe: Timeframe): Promise<Can
  */
 export async function fetchTradingViewSpotCandles(
   timeframe: Timeframe,
-  barCount = 250
+  barCount = 300
 ): Promise<CandleDataset | null> {
   const cfg = YAHOO_TIMEFRAME_MAP[timeframe];
   const tvInterval = TRADINGVIEW_TIMEFRAME_MAP[timeframe];
@@ -1120,7 +1120,7 @@ export async function fetchTradingViewSpotCandles(
   const now = Date.now();
   const cached = tvSpotCache.get(timeframe);
   const crossesCandleBoundary =
-    (timeframe === '1m' || timeframe === '5m') &&
+    (timeframe === '1m' || timeframe === '5m' || timeframe === '15m' || timeframe === '1H') &&
     cached != null &&
     Math.floor(cached.fetchedAt / (cfg.seconds * 1000)) < Math.floor(now / (cfg.seconds * 1000)) &&
     now % (cfg.seconds * 1000) >= 2_500 &&
@@ -1494,33 +1494,43 @@ export async function fetchCandles(timeframe: Timeframe): Promise<CandleDataset>
     throw new Error(`Unsupported timeframe: ${timeframe}`);
   }
 
-  const [yahooOrSpot, liveQuote] = await Promise.all([
-    fetchYahooCandlesBase(timeframe).catch(async (err) => {
-      const tvFallback = await fetchTradingViewSpotCandles(timeframe).catch(() => null);
-      if (tvFallback) return tvFallback;
+  const isIntraday = cfg.seconds < 86_400;
+  const [liveQuote, tvSpotPrimary] = await Promise.all([
+    fetchLiveXauUsdQuote(),
+    isIntraday ? fetchTradingViewSpotCandles(timeframe).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  const liveQuoteSec = Math.floor(liveQuote.timestamp / 1000);
+  const tvLastTime = tvSpotPrimary?.candles[tvSpotPrimary.candles.length - 1]?.time ?? 0;
+  const tvSpotFresh =
+    tvSpotPrimary != null &&
+    tvSpotPrimary.freshness !== 'UNAVAILABLE' &&
+    (liveQuote.freshness !== 'LIVE' ||
+      liveQuoteSec - tvLastTime <= Math.max(1_800, cfg.seconds * 3));
+
+  let baseDataset: CandleDataset;
+  if (tvSpotFresh && tvSpotPrimary) {
+    baseDataset = tvSpotPrimary;
+  } else {
+    baseDataset = await fetchYahooCandlesBase(timeframe).catch(async (err) => {
+      if (tvSpotPrimary && tvSpotPrimary.candles.length >= 30) return tvSpotPrimary;
       const spotFallback = await getPureSpotCandles(timeframe);
       if (spotFallback && spotFallback.candles.length >= 20) {
         return spotFallback;
       }
       throw err;
-    }),
-    fetchLiveXauUsdQuote(),
-  ]);
+    });
 
-  let baseDataset = yahooOrSpot;
-  const isIntraday = cfg.seconds < 86_400;
-  const lastBaseBarTime = baseDataset.candles[baseDataset.candles.length - 1]?.time ?? 0;
-  const liveQuoteSec = Math.floor(liveQuote.timestamp / 1000);
-  if (
-    isIntraday &&
-    baseDataset.candleSource.includes('GC=F') &&
-    liveQuote.freshness === 'LIVE' &&
-    liveQuoteSec - lastBaseBarTime > Math.max(2_400, cfg.seconds * 3)
-  ) {
-    const tvSpot = await fetchTradingViewSpotCandles(timeframe).catch(() => null);
-    const tvLastTime = tvSpot?.candles[tvSpot.candles.length - 1]?.time ?? 0;
-    if (tvSpot && tvLastTime > lastBaseBarTime) {
-      baseDataset = tvSpot;
+    const lastBaseBarTime = baseDataset.candles[baseDataset.candles.length - 1]?.time ?? 0;
+    if (
+      isIntraday &&
+      tvSpotPrimary &&
+      tvLastTime > lastBaseBarTime &&
+      baseDataset.candleSource.includes('GC=F') &&
+      liveQuote.freshness === 'LIVE' &&
+      liveQuoteSec - lastBaseBarTime > Math.max(900, cfg.seconds * 2)
+    ) {
+      baseDataset = tvSpotPrimary;
     }
   }
 
