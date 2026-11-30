@@ -610,7 +610,7 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
         ? `SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live XAU/USD Spot until TP HIT or SL HIT.`
         : cooldownBlockedReason
         ? cooldownBlockedReason
-        : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 90/100 SURE minimum)`}`;
+        : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 85/100 SURE minimum)`}`;
 
       if (marketState === 'UNAVAILABLE' && !activeAfter) {
         scheduleFastRecoveryScan(20_000);

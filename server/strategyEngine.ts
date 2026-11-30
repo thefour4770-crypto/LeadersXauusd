@@ -186,7 +186,7 @@ function detectUnsweptMajorWalls1H(
       peakBar.high - peakBar.close >= atr1H * 0.75 &&
       (peakBar.high - peakBar.close) / peakRange >= 0.35;
     const peakRejected =
-      (maxIdx <= recent24.length - 2 && closedPeakPullback >= atr1H * 1.05) ||
+      (maxIdx <= recent24.length - 2 && closedPeakPullback >= atr1H * 1.45) ||
       (peakClimaxCandle && closedPeakPullback >= atr1H * 0.65) ||
       (hasLiveProbe &&
         livePeakPullback >= Math.max(8.0, atr1H * 1.1) &&
@@ -198,7 +198,7 @@ function detectUnsweptMajorWalls1H(
       highMap.set(price, {
         price,
         ageBars: prev ? Math.min(prev.ageBars, ageBars) : ageBars,
-        isRecentClimax: true,
+        isRecentClimax: Boolean(peakClimaxCandle),
       });
     }
 
@@ -214,7 +214,7 @@ function detectUnsweptMajorWalls1H(
       troughBar.close - troughBar.low >= atr1H * 0.75 &&
       (troughBar.close - troughBar.low) / troughRange >= 0.35;
     const troughRejected =
-      (minIdx <= recent24.length - 2 && closedTroughBounce >= atr1H * 1.05) ||
+      (minIdx <= recent24.length - 2 && closedTroughBounce >= atr1H * 1.45) ||
       (troughClimaxCandle && closedTroughBounce >= atr1H * 0.65) ||
       (hasLiveProbe &&
         liveTroughBounce >= Math.max(8.0, atr1H * 1.1) &&
@@ -226,7 +226,7 @@ function detectUnsweptMajorWalls1H(
       lowMap.set(price, {
         price,
         ageBars: prev ? Math.min(prev.ageBars, ageBars) : ageBars,
-        isRecentClimax: true,
+        isRecentClimax: Boolean(troughClimaxCandle),
       });
     }
   }
@@ -675,19 +675,56 @@ function validateFeedIntegrity(params: {
   ];
 
   const lastClosed15m = closedSets.tf15m[closedSets.tf15m.length - 1];
+  const lastClosed1mBar = closedSets.tf1m[closedSets.tf1m.length - 1];
+  const live1mSessionActive =
+    quote.freshness === 'LIVE' &&
+    lastClosed1mBar != null &&
+    nowSec - lastClosed1mBar.time <= Math.max(maxSpotCandleLagSec, 300);
   const intradaySessionActive =
     quote.freshness === 'LIVE' &&
     lastClosed15m != null &&
     nowSec - lastClosed15m.time <= 2_700;
 
+  // Detect fresh session reopen (weekend open or >= 50m market break) while higher-TF first bar is still forming
+  let recentReopenGapStartSec: number | null = null;
+  let recentReopenGapSec = 0;
+  if (live1mSessionActive && closedSets.tf1m.length >= 2) {
+    const tail1m = closedSets.tf1m.slice(-90);
+    for (let k = tail1m.length - 1; k >= 1; k--) {
+      const gap = tail1m[k].time - tail1m[k - 1].time;
+      if (gap >= 3_000) {
+        recentReopenGapStartSec = tail1m[k].time;
+        recentReopenGapSec = gap;
+        break;
+      }
+    }
+  }
+
   for (const item of entries) {
     const isSpotStream = item.ds.candleSource.toLowerCase().includes('spot');
     const tfSec = TIMEFRAME_SECONDS[item.ds.timeframe];
-    const maxDelaySec = isSpotStream
+    let maxDelaySec = isSpotStream
       ? Math.max(maxSpotCandleLagSec, tfSec * 3)
       : item.ds.timeframe === '1H' && intradaySessionActive
       ? Math.max(maxFuturesLagSec, tfSec * 4 + 1_200)
       : Math.max(maxFuturesLagSec, tfSec * 2 + 1_200);
+
+    const lastClosedTfBar = item.candles[item.candles.length - 1];
+    const hasFormingPostBreakBar =
+      item.ds.timeframe !== '1m' &&
+      live1mSessionActive &&
+      lastClosedTfBar != null &&
+      ((recentReopenGapStartSec != null &&
+        lastClosedTfBar.time < recentReopenGapStartSec &&
+        nowSec - recentReopenGapStartSec <= tfSec + 600) ||
+        (item.ds.candles[item.ds.candles.length - 1] != null &&
+          item.ds.candles[item.ds.candles.length - 1].time > lastClosedTfBar.time &&
+          nowSec - item.ds.candles[item.ds.candles.length - 1].time <= tfSec + 300 &&
+          lastClosed1mBar.time - lastClosedTfBar.time >= 3_000));
+
+    if (hasFormingPostBreakBar && lastClosedTfBar != null) {
+      maxDelaySec = Math.max(maxDelaySec, Math.max(recentReopenGapSec, nowSec - lastClosedTfBar.time) + tfSec + 600);
+    }
 
     if (item.candles.length < 30) {
       ohlcErrors.push(`${item.ds.timeframe}: Insufficient closed candles (${item.candles.length}, minimum 30 required)`);
@@ -1376,7 +1413,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   const fullClusterBull1H = emaBull1H && smaBull1H && stDir1H > 0 && longTermBull1H;
   const fullClusterBear1H = emaBear1H && smaBear1H && stDir1H < 0 && longTermBear1H;
 
-  const minAdx1H = mode === 'SURE' ? 22 : 18;
+  const minAdx1H = mode === 'SURE' ? 20 : 18;
   const diSpreadBull = plusDI1H != null && minusDI1H != null ? plusDI1H - minusDI1H : -999;
   const diSpreadBear = plusDI1H != null && minusDI1H != null ? minusDI1H - plusDI1H : -999;
   const adxOkStandard1H = adxVal1H != null && adxVal1H >= minAdx1H;
@@ -1385,22 +1422,30 @@ export function evaluateStrictMultiTimeframeStrategy(
     ((maBreakoutBull1H &&
       diSpreadBull > 0 &&
       adxVal1H >=
-        (diSpreadBull >= 8.0 && emaBull1H && stDir1H > 0
+        (diSpreadBull >= 10.0 && stDir1H > 0
+          ? 14.5
+          : diSpreadBull >= 8.0 && emaBull1H && stDir1H > 0
           ? 15.5
-          : diSpreadBull >= 2.0 && emaBull1H
+          : diSpreadBull >= 6.0 && emaBull1H
           ? 17.5
           : mode === 'SURE'
-          ? 19.0
+          ? diSpreadBull >= 8.0
+            ? 19.0
+            : minAdx1H
           : 17.5)) ||
       (maBreakdownBear1H &&
         diSpreadBear > 0 &&
         adxVal1H >=
-          (diSpreadBear >= 8.0 && emaBear1H && stDir1H < 0
+          (diSpreadBear >= 10.0 && stDir1H < 0
+            ? 14.5
+            : diSpreadBear >= 8.0 && emaBear1H && stDir1H < 0
             ? 15.5
-            : diSpreadBear >= 2.0 && emaBear1H
+            : diSpreadBear >= 6.0 && emaBear1H
             ? 17.5
             : mode === 'SURE'
-            ? 19.0
+            ? diSpreadBear >= 8.0
+              ? 19.0
+              : minAdx1H
             : 17.5)));
   const adxOk1H = adxOkStandard1H || adxOkReversal1H;
   const dmiBull1H = diSpreadBull > 1.5 || (maBreakoutBull1H && diSpreadBull > 0);
@@ -1517,10 +1562,10 @@ export function evaluateStrictMultiTimeframeStrategy(
     (telemetryDir === 'BULLISH' && (struct15m.bosDetected === 'BULLISH' || struct15m.chochDetected === 'BULLISH')) ||
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
 
-  const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 43 : 45) : 44;
-  const rsi15mMaxBull = mode === 'SURE' ? (bbPos15m <= 0.9 ? 76 : 74) : 78;
-  const rsi15mMinBear = mode === 'SURE' ? (bbPos15m >= 0.1 ? 24 : 26) : 22;
-  const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 57 : 55) : 58;
+  const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 41 : 44) : 42;
+  const rsi15mMaxBull = mode === 'SURE' ? (bbPos15m <= 0.9 ? 79 : 76) : 80;
+  const rsi15mMinBear = mode === 'SURE' ? (bbPos15m >= 0.1 ? 21 : 24) : 20;
+  const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 59 : 56) : 58;
 
   const rsi15mOk =
     telemetryDir === 'BULLISH'
@@ -1530,9 +1575,13 @@ export function evaluateStrictMultiTimeframeStrategy(
       : false;
   const macd15mOk =
     telemetryDir === 'BULLISH'
-      ? macd15m.hist != null && (macd15m.hist > 0 || (macd15m.prevHist != null && macd15m.hist > macd15m.prevHist))
+      ? macd15m.hist != null &&
+        (macd15m.hist > 0 ||
+          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist > macd15m.prevHist))
       : telemetryDir === 'BEARISH'
-      ? macd15m.hist != null && (macd15m.hist < 0 || (macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
+      ? macd15m.hist != null &&
+        (macd15m.hist < 0 ||
+          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&
@@ -1640,11 +1689,11 @@ export function evaluateStrictMultiTimeframeStrategy(
       : 0;
   const notChasing5m =
     mode === 'ANALYSIS' ||
-    (emaDist5mInAtr <= 1.65 &&
+    (emaDist5mInAtr <= 1.75 &&
       (telemetryDir === 'BULLISH'
-        ? (rsi5m == null || (rsi5m >= 40 && rsi5m <= 74)) && bbPos5m <= 0.94
+        ? (rsi5m == null || (rsi5m >= 38 && rsi5m <= 76)) && bbPos5m <= 0.94
         : telemetryDir === 'BEARISH'
-        ? (rsi5m == null || (rsi5m >= 26 && rsi5m <= 60)) && bbPos5m >= 0.06
+        ? (rsi5m == null || (rsi5m >= 24 && rsi5m <= 62)) && bbPos5m >= 0.06
         : false));
 
   const retestTouchTol = atr5mRaw * 0.18;
@@ -1688,7 +1737,7 @@ export function evaluateStrictMultiTimeframeStrategy(
     volatilityRegime5m === 'VALID' &&
     notChasing5m &&
     (mode === 'SURE'
-      ? sweepMatchesTelemetry && sweepRetest5m.retestConfirmed
+      ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed
       : sweepRetest5m.retestConfirmed || sweepMatchesTelemetry || st5mMatchesDir);
 
   let score5mSetup = 0;
@@ -1704,9 +1753,10 @@ export function evaluateStrictMultiTimeframeStrategy(
   else if (obvAligned5m || volumeConfirmed5m) score5mSetup += 2;
 
   let scoreSweepRetest = 0;
-  if (sweepMatchesTelemetry) scoreSweepRetest += 8;
-  else if (sweepRetest5m.retestConfirmed && direction5m !== 'NEUTRAL') scoreSweepRetest += 3;
-  if (sweepRetest5m.retestConfirmed && direction5m !== 'NEUTRAL') scoreSweepRetest += 7;
+  if (sweepMatchesTelemetry && sweepRetest5m.retestConfirmed && direction5m !== 'NEUTRAL') scoreSweepRetest = 15;
+  else if (sweepMatchesTelemetry && direction5m !== 'NEUTRAL') scoreSweepRetest = 11;
+  else if (sweepRetest5m.retestConfirmed && direction5m !== 'NEUTRAL') scoreSweepRetest = 11;
+  else if (sweepMatchesTelemetry || sweepRetest5m.retestConfirmed) scoreSweepRetest = 8;
 
   const setup5M: Setup5MSummary = {
     direction: direction5m,
@@ -1758,15 +1808,15 @@ export function evaluateStrictMultiTimeframeStrategy(
   const bodyRatio1m = Math.abs(lastClosed1m.close - lastClosed1m.open) / barRange1m;
   const upperWickRatio1m = (lastClosed1m.high - Math.max(lastClosed1m.open, lastClosed1m.close)) / barRange1m;
   const lowerWickRatio1m = (Math.min(lastClosed1m.open, lastClosed1m.close) - lastClosed1m.low) / barRange1m;
-  const minBodyRatio1m = mode === 'SURE' ? 0.3 : 0.25;
+  const minBodyRatio1m = mode === 'SURE' ? 0.2 : 0.18;
   const closedBullCandle =
     lastClosed1m.close > lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || upperWickRatio1m <= 0.45);
+    (mode === 'ANALYSIS' || upperWickRatio1m <= 0.48);
   const closedBearCandle =
     lastClosed1m.close < lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || lowerWickRatio1m <= 0.45);
+    (mode === 'ANALYSIS' || lowerWickRatio1m <= 0.48);
 
   const emaAligned1m =
     telemetryDir === 'BULLISH'
@@ -1774,13 +1824,19 @@ export function evaluateStrictMultiTimeframeStrategy(
       : telemetryDir === 'BEARISH'
       ? ema9_1m != null && ema21_1m != null && lastClosed1m.close < ema9_1m && ema9_1m <= ema21_1m
       : false;
+  const priceClearedEmas1m =
+    telemetryDir === 'BULLISH'
+      ? ema9_1m != null && ema21_1m != null && lastClosed1m.close > ema9_1m && lastClosed1m.close > ema21_1m
+      : telemetryDir === 'BEARISH'
+      ? ema9_1m != null && ema21_1m != null && lastClosed1m.close < ema9_1m && lastClosed1m.close < ema21_1m
+      : false;
   const supertrendAligned1m =
     telemetryDir === 'BULLISH' ? stDir1m > 0 : telemetryDir === 'BEARISH' ? stDir1m < 0 : false;
   const rsiMomentumOk1m =
     telemetryDir === 'BULLISH'
-      ? rsi1m != null && rsi1m >= (mode === 'SURE' ? 42 : 40) && rsi1m <= (mode === 'SURE' ? 74 : 80)
+      ? rsi1m != null && rsi1m >= 40 && rsi1m <= (mode === 'SURE' ? 76 : 80)
       : telemetryDir === 'BEARISH'
-      ? rsi1m != null && rsi1m >= (mode === 'SURE' ? 28 : 20) && rsi1m <= (mode === 'SURE' ? 58 : 60)
+      ? rsi1m != null && rsi1m >= (mode === 'SURE' ? 24 : 20) && rsi1m <= 60
       : false;
   const macdMomentumOk1m =
     telemetryDir === 'BULLISH'
@@ -1872,11 +1928,10 @@ export function evaluateStrictMultiTimeframeStrategy(
     futuresSpotDriftOk &&
     (mode === 'ANALYSIS'
       ? (emaAligned1m || supertrendAligned1m) && dmiAligned1m && (rsiMomentumOk1m || macdMomentumOk1m)
-      : emaAligned1m &&
+      : (emaAligned1m || priceClearedEmas1m) &&
         supertrendAligned1m &&
         dmiAligned1m &&
-        rsiMomentumOk1m &&
-        macdMomentumOk1m &&
+        (rsiMomentumOk1m || macdMomentumOk1m) &&
         volumeOk1m);
 
   let score1m = 0;
@@ -1949,7 +2004,9 @@ export function evaluateStrictMultiTimeframeStrategy(
   if (candidateDirection !== 'NONE') {
     const maxStopDist =
       mode === 'SURE'
-        ? Math.min(14.8, Math.max(13.5, Number((atr5mRaw * 2.9).toFixed(2))))
+        ? atr5mRaw >= 5.2 && atr5mRaw < 8.8
+          ? Math.min(16.0, Math.max(14.8, Number((atr5mRaw * 2.75).toFixed(2))))
+          : Math.min(14.8, Math.max(13.5, Number((atr5mRaw * 2.9).toFixed(2))))
         : Math.max(Math.max(0.8, Number((atr5mRaw * 0.85).toFixed(2))) + 1, Number((atr5mRaw * 3.9).toFixed(2)));
     const minStopDist = Math.max(
       0.8,
@@ -2025,8 +2082,14 @@ export function evaluateStrictMultiTimeframeStrategy(
         recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
         majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.4) ??
         null;
-      const noiseFloorDist = mode === 'SURE' ? Math.min(13.2, atr5mRaw * 1.65) : atr5mRaw * 0.95;
-      const fallbackStopDist = mode === 'SURE' ? Math.min(14.0, atr5mRaw * 2.0) : atr5mRaw * 1.6;
+      const noiseFloorDist =
+        mode === 'SURE'
+          ? Math.max(minStopDist + 0.25, Math.min(13.8, maxStopDist - 1.0, atr5mRaw * 1.65))
+          : atr5mRaw * 0.95;
+      const fallbackStopDist =
+        mode === 'SURE'
+          ? Math.max(minStopDist + 0.5, Math.min(14.2, maxStopDist - 0.6, atr5mRaw * 2.0))
+          : atr5mRaw * 1.6;
       const baseStop =
         structuralSupport != null
           ? Number(
@@ -2052,7 +2115,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       // (1.40R for fresh <18h/climax walls or 1.20R for older >=18h 1H pivots in SURE, 1.15R in ANALYSIS)
       const blockingWall = macroWallResistances.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.ageBars < 18 || w.isRecentClimax ? 1.4 : 1.2) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.4 : w.ageBars < 18 ? 1.2 : 1.15) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
@@ -2111,8 +2174,14 @@ export function evaluateStrictMultiTimeframeStrategy(
         recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
         majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.4) ??
         null;
-      const noiseFloorDist = mode === 'SURE' ? Math.min(13.2, atr5mRaw * 1.65) : atr5mRaw * 0.95;
-      const fallbackStopDist = mode === 'SURE' ? Math.min(14.0, atr5mRaw * 2.0) : atr5mRaw * 1.6;
+      const noiseFloorDist =
+        mode === 'SURE'
+          ? Math.max(minStopDist + 0.25, Math.min(13.8, maxStopDist - 1.0, atr5mRaw * 1.65))
+          : atr5mRaw * 0.95;
+      const fallbackStopDist =
+        mode === 'SURE'
+          ? Math.max(minStopDist + 0.5, Math.min(14.2, maxStopDist - 0.6, atr5mRaw * 2.0))
+          : atr5mRaw * 1.6;
       const baseStop =
         structuralResistance != null
           ? Number(
@@ -2135,7 +2204,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       const structuralTarget = targetPool.find((s) => s <= minTarget && s >= maxTarget);
       const blockingWall = macroWallSupports.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.ageBars < 18 || w.isRecentClimax ? 1.4 : 1.2) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.4 : w.ageBars < 18 ? 1.2 : 1.15) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
@@ -2184,7 +2253,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   );
   const totalScore = Math.min(bias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
   const scoreCategory = scoreCategoryFromScore(totalScore);
-  const minScoreRequired = mode === 'SURE' ? 90 : 75;
+  const minScoreRequired = mode === 'SURE' ? 85 : 75;
 
   const scoreBreakdown: ScoreBreakdownItem[] = [
     {
@@ -2199,7 +2268,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       score: score15m,
       maxScore: 20,
       detail: structure15M.summary,
-      passed: agreesWith1H && (mode === 'ANALYSIS' || hasBosOrChoch15m),
+      passed: agreesWith1H && !opposingChoch15m,
     },
     {
       category: '5M Entry Setup',
@@ -2213,9 +2282,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       score: scoreSweepRetest,
       maxScore: 15,
       detail: `Sweep: ${sweepRetest5m.liquiditySweep} · Retest: ${sweepRetest5m.retestConfirmed ? 'Confirmed' : 'Pending'}`,
-      passed:
-        bias1H !== 'NEUTRAL' &&
-        (mode === 'SURE' ? sweepMatchesDir && sweepRetest5m.retestConfirmed : sweepMatchesDir || sweepRetest5m.retestConfirmed),
+      passed: bias1H !== 'NEUTRAL' && (sweepMatchesDir || sweepRetest5m.retestConfirmed),
     },
     {
       category: '1M Entry Confirmation',
@@ -2250,7 +2317,7 @@ export function evaluateStrictMultiTimeframeStrategy(
     !climaxExhausted1H &&
     (mode === 'ANALYSIS'
       ? (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m)
-      : rsi15mOk && macd15mOk && rsiMomentumOk1m && macdMomentumOk1m && notChasing5m);
+      : rsi15mOk && macd15mOk && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
 
   const momentumBlockReasons: string[] = [];
   if (telemetryDir === 'NEUTRAL') {
@@ -2296,16 +2363,16 @@ export function evaluateStrictMultiTimeframeStrategy(
       detail: trend1H.summary,
     },
     {
-      label: mode === 'SURE' ? '15M BOS/CHoCH & Trend Agreement with 1H' : '15M Market Structure Agreement with 1H',
-      passed: agreesWith1H && (mode === 'ANALYSIS' || hasBosOrChoch15m),
+      label: mode === 'SURE' ? '15M Trend Structure & Non-Opposing Flow with 1H' : '15M Market Structure Agreement with 1H',
+      passed: agreesWith1H && !opposingChoch15m,
       detail: structure15M.summary,
     },
     {
-      label: mode === 'SURE' ? '5M Sweep + Retest & Anti-Chasing Setup' : '5M Entry Setup & Volatility Regime',
+      label: mode === 'SURE' ? '5M Sweep / Retest & Anti-Chasing Setup' : '5M Entry Setup & Volatility Regime',
       passed: setupComplete,
       detail: notChasing5m
         ? setup5M.summary
-        : emaDist5mInAtr > 1.65
+        : emaDist5mInAtr > 1.75
         ? `Price extended ${emaDist5mInAtr.toFixed(2)}×ATR from 5m EMA21 (RSI ${rsi5m?.toFixed(1) ?? 'N/A'}) — awaiting pullback.`
         : `5M momentum/band outside safe entry window (RSI ${rsi5m?.toFixed(1) ?? 'N/A'}, %B ${Math.round(bbPos5m * 100)}%, EMA dist ${emaDist5mInAtr.toFixed(2)}×ATR) — awaiting alignment.`,
     },

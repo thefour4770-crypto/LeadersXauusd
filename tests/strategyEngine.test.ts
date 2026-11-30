@@ -577,7 +577,7 @@ test('8. SURE persistent one-active-signal lock, immutability & history stats (e
   }
 });
 
-test('9. SURE Auto Scanner enforces stricter >= 90/100 threshold & rejects sub-90 ANALYSIS setups', () => {
+test('9. SURE Auto Scanner enforces stricter >= 85/100 threshold & rejects weaker ANALYSIS setups', () => {
   const indicators = createAutoPerfectIndicators();
   const bull = buildBullishDatasets(3780);
 
@@ -589,13 +589,13 @@ test('9. SURE Auto Scanner enforces stricter >= 90/100 threshold & rejects sub-9
     nowMs: NOW_MS,
   });
 
-  assert.ok(surePass.evaluation.totalScore >= 90, `Expected SURE score >= 90, got ${surePass.evaluation.totalScore}`);
+  assert.ok(surePass.evaluation.totalScore >= 85, `Expected SURE score >= 85, got ${surePass.evaluation.totalScore}`);
   assert.equal(surePass.evaluation.action, 'BUY');
   assert.equal(surePass.evaluation.scoreCategory, 'STRONG SIGNAL');
   assert.ok(surePass.tradeLevels);
   assert.equal(surePass.tradeLevels!.takeProfit1, surePass.tradeLevels!.takeProfit2);
 
-  // Degrade 5m setup by removing the liquidity sweep wick -> ANALYSIS can still pass if retest/score >= 75,
+  // Degrade setup with weak 1m/5m volume + missing 5m sweep -> ANALYSIS (>= 75) can pass,
   // but SURE must strictly block it!
   const noSweep5m = makeTrendCandles({
     count: 220,
@@ -604,9 +604,23 @@ test('9. SURE Auto Scanner enforces stricter >= 90/100 threshold & rejects sub-9
     step: 0.12,
     mode: 'TREND',
     bullish: true,
-  });
+  }).map((c) => ({ ...c, volume: 1500 }));
+  noSweep5m[noSweep5m.length - 1] = { ...noSweep5m[noSweep5m.length - 1], volume: 1125 }; // volRatio5m ~0.75 (>=0.70 ANALYSIS, <0.90 SURE)
   const weakBull = buildBullishDatasets(3780);
   weakBull.datasets.tf5m = makeDataset('5m', noSweep5m);
+  const weak1m = weakBull.datasets.tf1m.candles.map((c, idx, arr) =>
+    idx === arr.length - 1 ? { ...c, volume: 400 } : { ...c, volume: 1600 }
+  );
+  weakBull.datasets.tf1m = makeDataset('1m', weak1m);
+
+  const analysisAllowed = evaluateStrictMultiTimeframeStrategy({
+    datasets: weakBull.datasets,
+    quote: weakBull.quote,
+    indicatorConfigs: indicators,
+    mode: 'ANALYSIS',
+    nowMs: NOW_MS,
+  });
+  assert.equal(analysisAllowed.evaluation.action, 'BUY');
 
   const sureBlocked = evaluateStrictMultiTimeframeStrategy({
     datasets: weakBull.datasets,
@@ -2390,4 +2404,73 @@ test('41. SURE Gate 7 avoids deadlock at $3690 Gold normal session ATR (~$9.30) 
   assert.equal(chopGate?.passed, false);
   assert.notEqual(resExtremeChop.evaluation.action, 'BUY');
 });
+
+test('42. Gate 1 approves first post-break market open hour while 1m is live and first 1H/15m bar is still forming', () => {
+  const indicators = createAutoPerfectIndicators();
+  // Simulate 23:25 UTC right after a 3-hour/weekend market break:
+  // Last closed 1H bar is from 19:00 UTC (pre-close) shifted back 3h before 23:00 open,
+  // while 1m opened cleanly at 23:00 UTC (25 live 1m bars including a fresh closed bar at 23:24 UTC).
+  const openSec = Math.floor(NOW_SEC / 3600) * 3600; // top of hour
+  const scanSec = openSec + 25 * 60; // 25 minutes into open session
+  const scanMs = scanSec * 1000;
+
+  const bull = buildBullishDatasets(3780);
+  const preBreakShift = 4 * 3600; // 4h gap before market open
+
+  const tf1HPreOpen = bull.datasets.tf1H.candles.map((c, idx, arr) => ({
+    ...c,
+    time: openSec - preBreakShift - (arr.length - idx) * 3600,
+  }));
+  const tf15mPreOpen = bull.datasets.tf15m.candles.map((c, idx, arr) => ({
+    ...c,
+    time: openSec - preBreakShift - (arr.length - idx) * 900,
+  }));
+  // Add one newly closed 15m bar from the open hour (at openSec) while current 23:15 bar is forming
+  tf15mPreOpen.push({ ...tf15mPreOpen[tf15mPreOpen.length - 1], time: openSec });
+
+  const tf5mLive = bull.datasets.tf5m.candles.map((c, idx, arr) => {
+    const postBars = 4; // 00, 05, 10, 15m after open + 20m forming
+    const fromEnd = arr.length - 1 - idx;
+    const t =
+      fromEnd < postBars
+        ? openSec + (postBars - 1 - fromEnd) * 300
+        : openSec - preBreakShift - (fromEnd - postBars + 1) * 300;
+    return { ...c, time: t };
+  });
+
+  const tf1mLive = bull.datasets.tf1m.candles.map((c, idx, arr) => {
+    const postBars = 25;
+    const fromEnd = arr.length - 1 - idx;
+    const t =
+      fromEnd < postBars
+        ? openSec + (postBars - 1 - fromEnd) * 60
+        : openSec - preBreakShift - (fromEnd - postBars + 1) * 60;
+    return { ...c, time: t };
+  });
+
+  const res = evaluateStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeDataset('1H', tf1HPreOpen),
+      tf15m: makeDataset('15m', tf15mPreOpen),
+      tf5m: makeDataset('5m', tf5mLive),
+      tf1m: makeDataset('1m', tf1mLive),
+    },
+    quote: {
+      ...bull.quote,
+      timestamp: scanMs,
+      freshness: 'LIVE',
+    },
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: scanMs,
+  });
+
+  assert.equal(
+    res.evaluation.feedIntegrity.valid,
+    true,
+    `Expected post-break open hour feed to be valid while 1H bar forms; reasons: ${res.evaluation.feedIntegrity.blockingReasons.join('; ')}`
+  );
+  assert.equal(res.evaluation.mandatoryGates[0].passed, true);
+});
+
 
