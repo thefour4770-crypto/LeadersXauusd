@@ -1,5 +1,1268 @@
 [
   {
+    "id": "14ee5d6a-5bbf-45ab-94fd-574f7bf00cfc",
+    "createdAt": "2026-11-30T11:16:52.163Z",
+    "marketDataTimestamp": 1796037411646,
+    "freshness": "LIVE",
+    "spotPrice": 3662.475,
+    "spotBid": 3662.158,
+    "spotAsk": 3662.792,
+    "spotSource": "Swissquote Spot XAU/USD BBO",
+    "candleSource": "OANDA:XAUUSD Spot OHLC Stream",
+    "classification": "HOLD",
+    "combinedScore": 0.275,
+    "signalConfidence": {
+      "scorePct": 41,
+      "tier": "MODERATE",
+      "agreeingVotes": 10,
+      "opposingVotes": 22,
+      "neutralVotes": 10,
+      "totalVotes": 32,
+      "buyVotes": 17,
+      "sellVotes": 5,
+      "holdVotes": 10,
+      "alignedTimeframes": 3,
+      "totalTimeframes": 4,
+      "summary": "HOLD selected with 41% directional conviction (17 BUY · 10 HOLD · 5 SELL across 4 timeframe(s), slight BUY lean). Blocked by 1M Closed-Candle Final Confirmation."
+    },
+    "selectedTimeframes": [
+      "1m",
+      "5m",
+      "15m",
+      "1H"
+    ],
+    "selectedIndicators": [
+      {
+        "id": "ema",
+        "name": "EMA",
+        "category": "TREND",
+        "params": {
+          "period": 20
+        }
+      },
+      {
+        "id": "sma",
+        "name": "SMA",
+        "category": "TREND",
+        "params": {
+          "period": 50
+        }
+      },
+      {
+        "id": "supertrend",
+        "name": "Supertrend",
+        "category": "TREND",
+        "params": {
+          "period": 10,
+          "multiplier": 3
+        }
+      },
+      {
+        "id": "adx",
+        "name": "ADX",
+        "category": "TREND",
+        "params": {
+          "period": 14
+        }
+      },
+      {
+        "id": "dmi",
+        "name": "DMI",
+        "category": "TREND",
+        "params": {
+          "period": 14
+        }
+      },
+      {
+        "id": "rsi",
+        "name": "RSI",
+        "category": "MOMENTUM",
+        "params": {
+          "period": 14,
+          "overbought": 70,
+          "oversold": 30
+        }
+      },
+      {
+        "id": "macd",
+        "name": "MACD",
+        "category": "MOMENTUM",
+        "params": {
+          "fast": 12,
+          "slow": 26,
+          "signal": 9
+        }
+      },
+      {
+        "id": "bollinger_bands",
+        "name": "Bollinger Bands",
+        "category": "VOLATILITY",
+        "params": {
+          "period": 20,
+          "stdDev": 2
+        }
+      },
+      {
+        "id": "atr",
+        "name": "ATR",
+        "category": "VOLATILITY",
+        "params": {
+          "period": 14
+        }
+      },
+      {
+        "id": "volume",
+        "name": "Volume",
+        "category": "VOLUME",
+        "params": {
+          "maPeriod": 20
+        }
+      },
+      {
+        "id": "obv",
+        "name": "OBV",
+        "category": "VOLUME",
+        "params": {
+          "emaPeriod": 20
+        }
+      }
+    ],
+    "timeframeAnalyses": [
+      {
+        "timeframe": "1m",
+        "classification": "HOLD",
+        "confidencePct": 13,
+        "candleCount": 300,
+        "latestClose": 3662.47,
+        "latestTimestamp": 1796037411646,
+        "freshness": "LIVE",
+        "candleSource": "OANDA:XAUUSD Spot OHLC Stream + Live Swissquote Spot XAU/USD",
+        "volumeNote": "Real-time OANDA XAU/USD Spot OHLC with broker tick volume",
+        "combinedScore": -0.04,
+        "trendScore": 0.594,
+        "momentumScore": -0.45,
+        "volatilityState": "$1.48 (0.04%) (Contracting)",
+        "volumeState": "181 (0.58x avg)",
+        "supportLevels": [
+          3660.29,
+          3653.41
+        ],
+        "resistanceLevels": [
+          3664.69
+        ],
+        "indicatorResults": [
+          {
+            "id": "ema",
+            "name": "EMA (20)",
+            "category": "TREND",
+            "bias": "SELL",
+            "primaryValue": "$3662.94",
+            "secondaryValues": {
+              "vs Price": "-0.01%"
+            },
+            "explanation": "Price ($3662.47) trades below EMA(20) at $3662.94, reflecting downward pressure.",
+            "score": -0.85
+          },
+          {
+            "id": "sma",
+            "name": "SMA (50)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3660.52",
+            "secondaryValues": {
+              "vs Price": "+0.05%"
+            },
+            "explanation": "Spot close holds above SMA(50) baseline ($3660.52).",
+            "score": 0.8
+          },
+          {
+            "id": "supertrend",
+            "name": "Supertrend (10, 3)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3660.47 (Bullish)",
+            "explanation": "Supertrend support floor active at $3660.47 below current price.",
+            "score": 0.9
+          },
+          {
+            "id": "adx",
+            "name": "ADX (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "35.38",
+            "secondaryValues": {
+              "Regime": "Strong Trend"
+            },
+            "explanation": "ADX at 35.4 confirms active trend strength with +DI leading.",
+            "score": 0.75
+          },
+          {
+            "id": "dmi",
+            "name": "DMI (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "+DI 23.5 / -DI 16.6",
+            "explanation": "+DI (23.5) leads -DI (16.6), indicating net upward directional movement.",
+            "score": 0.75
+          },
+          {
+            "id": "rsi",
+            "name": "RSI (14)",
+            "category": "MOMENTUM",
+            "bias": "HOLD",
+            "primaryValue": "49.83",
+            "secondaryValues": {
+              "Zone": "Neutral-Active"
+            },
+            "explanation": "RSI(14) at 49.8 reflects balanced momentum.",
+            "score": 0
+          },
+          {
+            "id": "macd",
+            "name": "MACD (12,26,9)",
+            "category": "MOMENTUM",
+            "bias": "SELL",
+            "primaryValue": "-0.44",
+            "secondaryValues": {
+              "MACD": "0.62",
+              "Signal": "1.06"
+            },
+            "explanation": "MACD (0.62) sits below Signal (1.06) with negative histogram (-0.44).",
+            "score": -0.9
+          },
+          {
+            "id": "bollinger_bands",
+            "name": "Bollinger Bands (20, 2)",
+            "category": "VOLATILITY",
+            "bias": "SELL",
+            "primaryValue": "$3661.40 – $3665.62",
+            "secondaryValues": {
+              "Middle": "$3663.51",
+              "%B": "25.4%"
+            },
+            "explanation": "Price sits in the lower Bollinger half (Mid $3663.51, Band $3661.40–$3665.62).",
+            "score": -0.55
+          },
+          {
+            "id": "atr",
+            "name": "ATR (14)",
+            "category": "VOLATILITY",
+            "bias": "HOLD",
+            "primaryValue": "$1.48 (0.04%)",
+            "secondaryValues": {
+              "State": "Contracting"
+            },
+            "explanation": "Average True Range is $1.48 per bar (0.04% of spot), indicating moderate volatility.",
+            "score": 0
+          },
+          {
+            "id": "volume",
+            "name": "Volume (20)",
+            "category": "VOLUME",
+            "bias": "HOLD",
+            "primaryValue": "181 (0.58x avg)",
+            "volumeType": "EXCHANGE",
+            "explanation": "COMEX GC=F exchange volume is 0.58x its 20-bar average on a bullish bar.",
+            "score": 0
+          },
+          {
+            "id": "obv",
+            "name": "OBV",
+            "category": "VOLUME",
+            "bias": "SELL",
+            "primaryValue": "279",
+            "volumeType": "EXCHANGE",
+            "explanation": "OBV (279) tracks below its 20-EMA (946) using exchange volume.",
+            "score": -0.65
+          }
+        ],
+        "agreements": [
+          "3 vote(s) currently register neutral/non-directional."
+        ],
+        "conflicts": [
+          "Split readings: 2 bullish vs 3 bearish votes.",
+          "Trend cluster points upward while Momentum oscillators warn of cooling or pullback pressure."
+        ],
+        "summary": "1m filtered to HOLD (score -0.04)."
+      },
+      {
+        "timeframe": "5m",
+        "classification": "BUY",
+        "confidencePct": 88,
+        "candleCount": 300,
+        "latestClose": 3662.47,
+        "latestTimestamp": 1796037411646,
+        "freshness": "LIVE",
+        "candleSource": "OANDA:XAUUSD Spot OHLC Stream + Live Swissquote Spot XAU/USD",
+        "volumeNote": "Real-time OANDA XAU/USD Spot OHLC with broker tick volume",
+        "combinedScore": 0.544,
+        "trendScore": 0.65,
+        "momentumScore": 0.6,
+        "volatilityState": "$3.55 (0.10%) (Contracting)",
+        "volumeState": "483 (0.27x avg)",
+        "supportLevels": [
+          3659.21,
+          3652.08,
+          3641.36
+        ],
+        "resistanceLevels": [
+          3665.84,
+          3674.41,
+          3692.82
+        ],
+        "indicatorResults": [
+          {
+            "id": "ema",
+            "name": "EMA (20)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3659.43",
+            "secondaryValues": {
+              "vs Price": "+0.08%"
+            },
+            "explanation": "Price ($3662.47) trades above EMA(20) at $3659.43, reflecting upward trend alignment.",
+            "score": 0.85
+          },
+          {
+            "id": "sma",
+            "name": "SMA (50)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3657.21",
+            "secondaryValues": {
+              "vs Price": "+0.14%"
+            },
+            "explanation": "Spot close holds above SMA(50) baseline ($3657.21).",
+            "score": 0.8
+          },
+          {
+            "id": "supertrend",
+            "name": "Supertrend (10, 3)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3653.62 (Bullish)",
+            "explanation": "Supertrend support floor active at $3653.62 below current price.",
+            "score": 0.9
+          },
+          {
+            "id": "adx",
+            "name": "ADX (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "22.76",
+            "secondaryValues": {
+              "Regime": "Developing"
+            },
+            "explanation": "ADX at 22.8 confirms active trend strength with +DI leading.",
+            "score": 0.35
+          },
+          {
+            "id": "dmi",
+            "name": "DMI (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "+DI 22.4 / -DI 10.0",
+            "explanation": "+DI (22.4) leads -DI (10.0), indicating net upward directional movement.",
+            "score": 0.75
+          },
+          {
+            "id": "rsi",
+            "name": "RSI (14)",
+            "category": "MOMENTUM",
+            "bias": "BUY",
+            "primaryValue": "59.29",
+            "secondaryValues": {
+              "Zone": "Neutral-Active"
+            },
+            "explanation": "RSI(14) at 59.3 reflects bullish momentum.",
+            "score": 0.65
+          },
+          {
+            "id": "macd",
+            "name": "MACD (12,26,9)",
+            "category": "MOMENTUM",
+            "bias": "BUY",
+            "primaryValue": "+0.82",
+            "secondaryValues": {
+              "MACD": "2.09",
+              "Signal": "1.27"
+            },
+            "explanation": "MACD (2.09) sits above Signal (1.27) with positive histogram (0.82).",
+            "score": 0.55
+          },
+          {
+            "id": "bollinger_bands",
+            "name": "Bollinger Bands (20, 2)",
+            "category": "VOLATILITY",
+            "bias": "BUY",
+            "primaryValue": "$3649.35 – $3666.30",
+            "secondaryValues": {
+              "Middle": "$3657.82",
+              "%B": "77.4%"
+            },
+            "explanation": "Price sits in the upper Bollinger half (Mid $3657.82, Band $3649.35–$3666.30).",
+            "score": 0.55
+          },
+          {
+            "id": "atr",
+            "name": "ATR (14)",
+            "category": "VOLATILITY",
+            "bias": "HOLD",
+            "primaryValue": "$3.55 (0.10%)",
+            "secondaryValues": {
+              "State": "Contracting"
+            },
+            "explanation": "Average True Range is $3.55 per bar (0.10% of spot), indicating moderate volatility.",
+            "score": 0
+          },
+          {
+            "id": "volume",
+            "name": "Volume (20)",
+            "category": "VOLUME",
+            "bias": "HOLD",
+            "primaryValue": "483 (0.27x avg)",
+            "volumeType": "EXCHANGE",
+            "explanation": "COMEX GC=F exchange volume is 0.27x its 20-bar average on a bearish bar.",
+            "score": 0
+          },
+          {
+            "id": "obv",
+            "name": "OBV",
+            "category": "VOLUME",
+            "bias": "BUY",
+            "primaryValue": "-87,542",
+            "volumeType": "EXCHANGE",
+            "explanation": "OBV (-87,542) tracks above its 20-EMA (-91,083) using exchange volume.",
+            "score": 0.65
+          }
+        ],
+        "agreements": [
+          "Directional signals align upward (7 bullish vote(s), trend cluster deduplicated).",
+          "1 vote(s) currently register neutral/non-directional."
+        ],
+        "conflicts": [],
+        "summary": "5m aligns upward (score 0.54, 7 BUY vs 0 SELL)."
+      },
+      {
+        "timeframe": "15m",
+        "classification": "HOLD",
+        "confidencePct": 38,
+        "candleCount": 300,
+        "latestClose": 3662.47,
+        "latestTimestamp": 1796037411646,
+        "freshness": "LIVE",
+        "candleSource": "OANDA:XAUUSD Spot OHLC Stream + Live Swissquote Spot XAU/USD",
+        "volumeNote": "Real-time OANDA XAU/USD Spot OHLC with broker tick volume",
+        "combinedScore": 0.242,
+        "trendScore": -0.056,
+        "momentumScore": 0.45,
+        "volatilityState": "$6.98 (0.19%) (Contracting)",
+        "volumeState": "483 (0.07x avg)",
+        "supportLevels": [
+          3658.7,
+          3649.82,
+          3639.24
+        ],
+        "resistanceLevels": [
+          3665.7,
+          3674.41,
+          3685.39
+        ],
+        "indicatorResults": [
+          {
+            "id": "ema",
+            "name": "EMA (20)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3658.76",
+            "secondaryValues": {
+              "vs Price": "+0.10%"
+            },
+            "explanation": "Price ($3662.47) trades above EMA(20) at $3658.76, reflecting upward trend alignment.",
+            "score": 0.85
+          },
+          {
+            "id": "sma",
+            "name": "SMA (50)",
+            "category": "TREND",
+            "bias": "SELL",
+            "primaryValue": "$3666.57",
+            "secondaryValues": {
+              "vs Price": "-0.11%"
+            },
+            "explanation": "Spot close remains beneath SMA(50) baseline ($3666.57).",
+            "score": -0.45
+          },
+          {
+            "id": "supertrend",
+            "name": "Supertrend (10, 3)",
+            "category": "TREND",
+            "bias": "SELL",
+            "primaryValue": "$3677.46 (Bearish)",
+            "explanation": "Supertrend resistance ceiling active at $3677.46 above current price.",
+            "score": -0.9
+          },
+          {
+            "id": "adx",
+            "name": "ADX (14)",
+            "category": "TREND",
+            "bias": "HOLD",
+            "primaryValue": "11.63",
+            "secondaryValues": {
+              "Regime": "Weak / Range"
+            },
+            "explanation": "ADX at 11.6 indicates weak directional trend strength (ranging conditions).",
+            "score": 0
+          },
+          {
+            "id": "dmi",
+            "name": "DMI (14)",
+            "category": "TREND",
+            "bias": "HOLD",
+            "primaryValue": "+DI 19.5 / -DI 17.5",
+            "explanation": "Directional buyers (+DI 19.5) and sellers (-DI 17.5) are nearly balanced.",
+            "score": 0
+          },
+          {
+            "id": "rsi",
+            "name": "RSI (14)",
+            "category": "MOMENTUM",
+            "bias": "HOLD",
+            "primaryValue": "53.87",
+            "secondaryValues": {
+              "Zone": "Neutral-Active"
+            },
+            "explanation": "RSI(14) at 53.9 reflects balanced momentum.",
+            "score": 0
+          },
+          {
+            "id": "macd",
+            "name": "MACD (12,26,9)",
+            "category": "MOMENTUM",
+            "bias": "BUY",
+            "primaryValue": "+1.26",
+            "secondaryValues": {
+              "MACD": "-0.66",
+              "Signal": "-1.92"
+            },
+            "explanation": "MACD (-0.66) sits above Signal (-1.92) with positive histogram (1.26).",
+            "score": 0.9
+          },
+          {
+            "id": "bollinger_bands",
+            "name": "Bollinger Bands (20, 2)",
+            "category": "VOLATILITY",
+            "bias": "BUY",
+            "primaryValue": "$3649.81 – $3664.17",
+            "secondaryValues": {
+              "Middle": "$3656.99",
+              "%B": "88.1%"
+            },
+            "explanation": "Price sits in the upper Bollinger half (Mid $3656.99, Band $3649.81–$3664.17).",
+            "score": 0.55
+          },
+          {
+            "id": "atr",
+            "name": "ATR (14)",
+            "category": "VOLATILITY",
+            "bias": "HOLD",
+            "primaryValue": "$6.98 (0.19%)",
+            "secondaryValues": {
+              "State": "Contracting"
+            },
+            "explanation": "Average True Range is $6.98 per bar (0.19% of spot), indicating moderate volatility.",
+            "score": 0
+          },
+          {
+            "id": "volume",
+            "name": "Volume (20)",
+            "category": "VOLUME",
+            "bias": "HOLD",
+            "primaryValue": "483 (0.07x avg)",
+            "volumeType": "EXCHANGE",
+            "explanation": "COMEX GC=F exchange volume is 0.07x its 20-bar average on a bearish bar.",
+            "score": 0
+          },
+          {
+            "id": "obv",
+            "name": "OBV",
+            "category": "VOLUME",
+            "bias": "BUY",
+            "primaryValue": "140,564",
+            "volumeType": "EXCHANGE",
+            "explanation": "OBV (140,564) tracks above its 20-EMA (137,900) using exchange volume.",
+            "score": 0.65
+          }
+        ],
+        "agreements": [
+          "Directional signals align upward (3 bullish vote(s), trend cluster deduplicated).",
+          "5 vote(s) currently register neutral/non-directional."
+        ],
+        "conflicts": [
+          "ADX(14) at 11.6 (< 18) flags low-conviction / choppy range conditions."
+        ],
+        "summary": "15m filtered to HOLD (score 0.24)."
+      },
+      {
+        "timeframe": "1H",
+        "classification": "HOLD",
+        "confidencePct": 38,
+        "candleCount": 300,
+        "latestClose": 3662.47,
+        "latestTimestamp": 1796037411646,
+        "freshness": "LIVE",
+        "candleSource": "OANDA:XAUUSD Spot OHLC Stream + Live Swissquote Spot XAU/USD",
+        "volumeNote": "Real-time OANDA XAU/USD Spot OHLC with broker tick volume",
+        "combinedScore": 0.294,
+        "trendScore": 0.783,
+        "momentumScore": 0.05,
+        "volatilityState": "$18.12 (0.49%) (Contracting)",
+        "volumeState": "5,615 (0.14x avg)",
+        "supportLevels": [
+          3658.7,
+          3647.13,
+          3619.76
+        ],
+        "resistanceLevels": [
+          3666.68,
+          3678.49,
+          3685.39
+        ],
+        "indicatorResults": [
+          {
+            "id": "ema",
+            "name": "EMA (20)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3655.91",
+            "secondaryValues": {
+              "vs Price": "+0.18%"
+            },
+            "explanation": "Price ($3662.47) trades above EMA(20) at $3655.91, reflecting upward trend alignment.",
+            "score": 0.85
+          },
+          {
+            "id": "sma",
+            "name": "SMA (50)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3624.78",
+            "secondaryValues": {
+              "vs Price": "+1.04%"
+            },
+            "explanation": "Spot close holds above SMA(50) baseline ($3624.78).",
+            "score": 0.8
+          },
+          {
+            "id": "supertrend",
+            "name": "Supertrend (10, 3)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "$3622.25 (Bullish)",
+            "explanation": "Supertrend support floor active at $3622.25 below current price.",
+            "score": 0.9
+          },
+          {
+            "id": "adx",
+            "name": "ADX (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "27.24",
+            "secondaryValues": {
+              "Regime": "Strong Trend"
+            },
+            "explanation": "ADX at 27.2 confirms active trend strength with +DI leading.",
+            "score": 0.75
+          },
+          {
+            "id": "dmi",
+            "name": "DMI (14)",
+            "category": "TREND",
+            "bias": "BUY",
+            "primaryValue": "+DI 23.5 / -DI 15.2",
+            "explanation": "+DI (23.5) leads -DI (15.2), indicating net upward directional movement.",
+            "score": 0.75
+          },
+          {
+            "id": "rsi",
+            "name": "RSI (14)",
+            "category": "MOMENTUM",
+            "bias": "BUY",
+            "primaryValue": "55.66",
+            "secondaryValues": {
+              "Zone": "Neutral-Active"
+            },
+            "explanation": "RSI(14) at 55.7 reflects bullish momentum.",
+            "score": 0.65
+          },
+          {
+            "id": "macd",
+            "name": "MACD (12,26,9)",
+            "category": "MOMENTUM",
+            "bias": "SELL",
+            "primaryValue": "-3.55",
+            "secondaryValues": {
+              "MACD": "8.68",
+              "Signal": "12.23"
+            },
+            "explanation": "MACD (8.68) sits below Signal (12.23) with negative histogram (-3.55).",
+            "score": -0.55
+          },
+          {
+            "id": "bollinger_bands",
+            "name": "Bollinger Bands (20, 2)",
+            "category": "VOLATILITY",
+            "bias": "BUY",
+            "primaryValue": "$3624.21 – $3690.88",
+            "secondaryValues": {
+              "Middle": "$3657.54",
+              "%B": "57.4%"
+            },
+            "explanation": "Price sits in the upper Bollinger half (Mid $3657.54, Band $3624.21–$3690.88).",
+            "score": 0.55
+          },
+          {
+            "id": "atr",
+            "name": "ATR (14)",
+            "category": "VOLATILITY",
+            "bias": "HOLD",
+            "primaryValue": "$18.12 (0.49%)",
+            "secondaryValues": {
+              "State": "Contracting"
+            },
+            "explanation": "Average True Range is $18.12 per bar (0.49% of spot), indicating moderate volatility.",
+            "score": 0
+          },
+          {
+            "id": "volume",
+            "name": "Volume (20)",
+            "category": "VOLUME",
+            "bias": "HOLD",
+            "primaryValue": "5,615 (0.14x avg)",
+            "volumeType": "EXCHANGE",
+            "explanation": "COMEX GC=F exchange volume is 0.14x its 20-bar average on a bullish bar.",
+            "score": 0
+          },
+          {
+            "id": "obv",
+            "name": "OBV",
+            "category": "VOLUME",
+            "bias": "SELL",
+            "primaryValue": "-1,201,055",
+            "volumeType": "EXCHANGE",
+            "explanation": "OBV (-1,201,055) tracks below its 20-EMA (-1,090,057) using exchange volume.",
+            "score": -0.65
+          }
+        ],
+        "agreements": [
+          "1 vote(s) currently register neutral/non-directional."
+        ],
+        "conflicts": [
+          "Split readings: 5 bullish vs 2 bearish votes."
+        ],
+        "summary": "1H filtered to HOLD (score 0.29)."
+      }
+    ],
+    "combinedMethodology": "Strict 4-timeframe analysis (1H trend -> 15M BOS/CHoCH structure -> 5M liquidity sweep & retest -> 1M closed-candle confirmation) across all 11 core indicators with EMA/SMA/Supertrend deduplicated into one Trend Cluster and a 100-point gate-enforced scoring model.",
+    "reasons": [
+      "Strict Strategy Action: WAIT — Setup Score 85/100 (STRONG SIGNAL).",
+      "1H Trend: 1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4).",
+      "15M Structure: 15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B).",
+      "5M Entry Setup: 5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72).",
+      "1M Closed Confirmation: 1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK).",
+      "Blocked By: 1M Closed-Candle Final Confirmation — 1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+    ],
+    "agreements": [
+      "Market Data & Feed Integrity: Closed candles verified across 1H/15M/5M/1M; Spot spread $0.63.",
+      "1H Major Trend Established (ADX >= 18): 1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4).",
+      "15M Market Structure Agreement with 1H: 15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B).",
+      "5M Entry Setup & Volatility Regime: 5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72).",
+      "Volume/OBV & Momentum Non-Contradiction: Volume, OBV, RSI & MACD momentum support trade direction without exhaustion.",
+      "Risk Management & Single TP (>= 1:1.5 R:R): Entry $3662.47 · SL $3658.35 · Single TP $3669.89 (1:1.80 R:R, Spread $0.63).",
+      "Setup Quality Score (>= 75/100): Calculated score 85/100 (STRONG SIGNAL) vs 75/100 ANALYSIS threshold."
+    ],
+    "conflicts": [
+      "1M Closed-Candle Final Confirmation — 1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+    ],
+    "supportLevels": [
+      3660.29,
+      3659.21,
+      3658.7,
+      3653.41
+    ],
+    "resistanceLevels": [
+      3664.69,
+      3665.7,
+      3665.84,
+      3666.68
+    ],
+    "shortVsLongComparison": "1H major trend (BULLISH) and 15M/5M intraday structure agree (0.25 vs 0.29).",
+    "uncertaintyExplanation": "Setup score reflects technical alignment quality across strictly closed candles, not guaranteed win probability. Structural OHLC: Real-time OANDA Spot XAU/USD · Execution/Monitoring: Real-time Swissquote Spot XAU/USD BBO. Gold (XAU/USD) reacts rapidly to macro releases, USD yields, and liquidity shifts.",
+    "signalQualityChecks": [
+      {
+        "label": "Market Data & Feed Integrity",
+        "passed": true,
+        "detail": "Closed candles verified across 1H/15M/5M/1M; Spot spread $0.63."
+      },
+      {
+        "label": "1H Major Trend Established (ADX >= 18)",
+        "passed": true,
+        "detail": "1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4)."
+      },
+      {
+        "label": "15M Market Structure Agreement with 1H",
+        "passed": true,
+        "detail": "15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B)."
+      },
+      {
+        "label": "5M Entry Setup & Volatility Regime",
+        "passed": true,
+        "detail": "5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72)."
+      },
+      {
+        "label": "1M Closed-Candle Final Confirmation",
+        "passed": false,
+        "detail": "1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+      },
+      {
+        "label": "Volume/OBV & Momentum Non-Contradiction",
+        "passed": true,
+        "detail": "Volume, OBV, RSI & MACD momentum support trade direction without exhaustion."
+      },
+      {
+        "label": "Risk Management & Single TP (>= 1:1.5 R:R)",
+        "passed": true,
+        "detail": "Entry $3662.47 · SL $3658.35 · Single TP $3669.89 (1:1.80 R:R, Spread $0.63)."
+      },
+      {
+        "label": "Setup Quality Score (>= 75/100)",
+        "passed": true,
+        "detail": "Calculated score 85/100 (STRONG SIGNAL) vs 75/100 ANALYSIS threshold."
+      }
+    ],
+    "strategyEvaluation": {
+      "mode": "ANALYSIS",
+      "action": "WAIT",
+      "direction": "NONE",
+      "totalScore": 85,
+      "scoreCategory": "STRONG SIGNAL",
+      "scoreBreakdown": [
+        {
+          "category": "1H Trend Confirmation",
+          "score": 13,
+          "maxScore": 15,
+          "detail": "1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4).",
+          "passed": true
+        },
+        {
+          "category": "15M Market Structure",
+          "score": 20,
+          "maxScore": 20,
+          "detail": "15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B).",
+          "passed": true
+        },
+        {
+          "category": "5M Entry Setup",
+          "score": 25,
+          "maxScore": 25,
+          "detail": "5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72).",
+          "passed": true
+        },
+        {
+          "category": "Liquidity Sweep & Retest",
+          "score": 11,
+          "maxScore": 15,
+          "detail": "Sweep: BULLISH_SWEEP · Retest: Pending",
+          "passed": true
+        },
+        {
+          "category": "1M Entry Confirmation",
+          "score": 8,
+          "maxScore": 15,
+          "detail": "1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK).",
+          "passed": false
+        },
+        {
+          "category": "Volume & OBV Confirmation",
+          "score": 4,
+          "maxScore": 5,
+          "detail": "5M Vol 0.95× (OBV aligned) · 1M Vol 0.97×",
+          "passed": true
+        },
+        {
+          "category": "Momentum Confirmation",
+          "score": 4,
+          "maxScore": 5,
+          "detail": "15M RSI 54.2 / MACD 1.12 · 1M RSI 46.4",
+          "passed": true
+        }
+      ],
+      "overallDirection": "BULLISH",
+      "trend1H": {
+        "bias": "BULLISH",
+        "emaAlignment": "9 > 21 >= 50 Bullish",
+        "smaAlignment": "Price > SMA20 >= SMA50",
+        "supertrendDir": "BULLISH",
+        "adxValue": 27.7,
+        "plusDI": 22.6,
+        "minusDI": 15.4,
+        "summary": "1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4)."
+      },
+      "structure15M": {
+        "direction": "BULLISH",
+        "bosDetected": "NONE",
+        "chochDetected": "BULLISH",
+        "lastSwingHigh": 3666.68,
+        "lastSwingLow": 3649.82,
+        "agreesWith1H": true,
+        "rsiValue": 54.2,
+        "macdHist": 1.12,
+        "bollingerContext": "Healthy Envelope (91%B)",
+        "summary": "15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B)."
+      },
+      "setup5M": {
+        "direction": "BULLISH",
+        "liquiditySweep": "BULLISH_SWEEP",
+        "retestConfirmed": false,
+        "nearestSupport": 3661.86,
+        "nearestResistance": 3665.84,
+        "demandZone": [
+          3647.13,
+          3652.47
+        ],
+        "supplyZone": [
+          3653.2,
+          3657.83
+        ],
+        "volatilityRegime": "VALID",
+        "atrValue": 3.72,
+        "volumeConfirmed": true,
+        "obvAligned": true,
+        "setupComplete": true,
+        "summary": "5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72)."
+      },
+      "confirmation1M": {
+        "direction": "WAIT",
+        "closedCandleTime": 1796037300000,
+        "closedCandleBullish": false,
+        "emaAligned": false,
+        "supertrendAligned": true,
+        "rsiMomentumOk": true,
+        "macdMomentumOk": false,
+        "dmiAligned": true,
+        "volumeOk": true,
+        "confirmed": false,
+        "summary": "1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+      },
+      "all11Indicators": [
+        {
+          "id": "ema",
+          "name": "EMA Stack (9/21/50/200)",
+          "category": "TREND",
+          "bias": "BUY",
+          "primaryValue": "$3659.11",
+          "secondaryValues": {
+            "EMA9": "3661.56",
+            "EMA50": "3658.45",
+            "EMA200": "3659.86",
+            "ClusterWeight": "Unified Trend Cluster"
+          },
+          "explanation": "EMA 9/21/50/200 alignment (BUY) grouped into unified Trend Cluster to prevent duplicate confidence inflation.",
+          "score": 0.5
+        },
+        {
+          "id": "sma",
+          "name": "SMA Stack (20/50/200)",
+          "category": "TREND",
+          "bias": "BUY",
+          "primaryValue": "$3657.13",
+          "secondaryValues": {
+            "SMA20": "3657.48",
+            "SMA200": "3658.55",
+            "ClusterWeight": "Unified Trend Cluster"
+          },
+          "explanation": "SMA 20/50/200 baseline trend (BUY), deduplicated alongside EMA & Supertrend.",
+          "score": 0.4
+        },
+        {
+          "id": "supertrend",
+          "name": "Supertrend (10, 3)",
+          "category": "TREND",
+          "bias": "BUY",
+          "primaryValue": "$3653.62 (Bull)",
+          "secondaryValues": {
+            "Direction": "BULLISH"
+          },
+          "explanation": "ATR trailing band indicates bullish trend posture.",
+          "score": 1
+        },
+        {
+          "id": "adx",
+          "name": "ADX (14)",
+          "category": "TREND",
+          "bias": "BUY",
+          "primaryValue": "21.6",
+          "secondaryValues": {
+            "Strength": "Trending"
+          },
+          "explanation": "Measures trend intensity (21.6), non-directional below 20.",
+          "score": 0.8
+        },
+        {
+          "id": "dmi",
+          "name": "DMI (+DI / -DI 14)",
+          "category": "TREND",
+          "bias": "BUY",
+          "primaryValue": "+23.1 / -8.5",
+          "secondaryValues": {
+            "Spread": "+14.6"
+          },
+          "explanation": "Directional movement comparison (+DI vs -DI) indicates BUY pressure.",
+          "score": 0.75
+        },
+        {
+          "id": "rsi",
+          "name": "RSI (14)",
+          "category": "MOMENTUM",
+          "bias": "BUY",
+          "primaryValue": "60.1",
+          "secondaryValues": {
+            "Regime": "Balanced"
+          },
+          "explanation": "RSI(14) measures momentum balance and overbought/oversold exhaustion.",
+          "score": 0.7
+        },
+        {
+          "id": "macd",
+          "name": "MACD (12,26,9)",
+          "category": "MOMENTUM",
+          "bias": "BUY",
+          "primaryValue": "Hist +1.03",
+          "secondaryValues": {
+            "MACD": "2.10",
+            "Signal": "1.07"
+          },
+          "explanation": "MACD line vs signal & histogram slope reflect BUY momentum.",
+          "score": 0.75
+        },
+        {
+          "id": "bollinger_bands",
+          "name": "Bollinger Bands (20, 2)",
+          "category": "VOLATILITY",
+          "bias": "BUY",
+          "primaryValue": "Mid $3657.48 (%B 82%)",
+          "secondaryValues": {
+            "Upper": "3665.73",
+            "Lower": "3649.24"
+          },
+          "explanation": "Price %B position relative to upper/mid/lower volatility envelope.",
+          "score": 0.5
+        },
+        {
+          "id": "atr",
+          "name": "ATR (14)",
+          "category": "VOLATILITY",
+          "bias": "HOLD",
+          "primaryValue": "$3.72",
+          "secondaryValues": {
+            "Pct": "0.101%"
+          },
+          "explanation": "True-range volatility gauge used strictly for stop distance, targets, and regime checks.",
+          "score": 0
+        },
+        {
+          "id": "volume",
+          "name": "Volume (vs 20-MA)",
+          "category": "VOLUME",
+          "bias": "HOLD",
+          "primaryValue": "0.95× Avg",
+          "secondaryValues": {
+            "Source": "Exchange"
+          },
+          "explanation": "Participation strength relative to 20-bar moving average (EXCHANGE).",
+          "score": 0,
+          "volumeType": "EXCHANGE"
+        },
+        {
+          "id": "obv",
+          "name": "OBV (Cumulative vs 20-EMA)",
+          "category": "VOLUME",
+          "bias": "BUY",
+          "primaryValue": "-87,059",
+          "secondaryValues": {
+            "EMA20": "-91,455"
+          },
+          "explanation": "Cumulative volume flow relative to its 20-EMA (EXCHANGE).",
+          "score": 0.65,
+          "volumeType": "EXCHANGE"
+        }
+      ],
+      "mandatoryGates": [
+        {
+          "label": "Market Data & Feed Integrity",
+          "passed": true,
+          "detail": "Closed candles verified across 1H/15M/5M/1M; Spot spread $0.63."
+        },
+        {
+          "label": "1H Major Trend Established (ADX >= 18)",
+          "passed": true,
+          "detail": "1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4)."
+        },
+        {
+          "label": "15M Market Structure Agreement with 1H",
+          "passed": true,
+          "detail": "15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B)."
+        },
+        {
+          "label": "5M Entry Setup & Volatility Regime",
+          "passed": true,
+          "detail": "5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72)."
+        },
+        {
+          "label": "1M Closed-Candle Final Confirmation",
+          "passed": false,
+          "detail": "1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+        },
+        {
+          "label": "Volume/OBV & Momentum Non-Contradiction",
+          "passed": true,
+          "detail": "Volume, OBV, RSI & MACD momentum support trade direction without exhaustion."
+        },
+        {
+          "label": "Risk Management & Single TP (>= 1:1.5 R:R)",
+          "passed": true,
+          "detail": "Entry $3662.47 · SL $3658.35 · Single TP $3669.89 (1:1.80 R:R, Spread $0.63)."
+        },
+        {
+          "label": "Setup Quality Score (>= 75/100)",
+          "passed": true,
+          "detail": "Calculated score 85/100 (STRONG SIGNAL) vs 75/100 ANALYSIS threshold."
+        }
+      ],
+      "confirmations": [
+        "Market Data & Feed Integrity: Closed candles verified across 1H/15M/5M/1M; Spot spread $0.63.",
+        "1H Major Trend Established (ADX >= 18): 1H major trend BULLISH: EMA/SMA/Supertrend cluster aligned, ADX 27.7, DMI (+22.6/-15.4).",
+        "15M Market Structure Agreement with 1H: 15M agrees with 1H (BULLISH) — BOS:NONE CHoCH:BULLISH, RSI 54.2, Healthy Envelope (91%B).",
+        "5M Entry Setup & Volatility Regime: 5M BULLISH setup validated (Sweep:BULLISH_SWEEP, Retest:NO, ATR $3.72).",
+        "Volume/OBV & Momentum Non-Contradiction: Volume, OBV, RSI & MACD momentum support trade direction without exhaustion.",
+        "Risk Management & Single TP (>= 1:1.5 R:R): Entry $3662.47 · SL $3658.35 · Single TP $3669.89 (1:1.80 R:R, Spread $0.63).",
+        "Setup Quality Score (>= 75/100): Calculated score 85/100 (STRONG SIGNAL) vs 75/100 ANALYSIS threshold."
+      ],
+      "blockers": [
+        "1M Closed-Candle Final Confirmation — 1M closed bar waiting (closed candle direction unconfirmed, EMA:NO, ST:OK, DMI:OK, Mom:NO, Vol:OK, Drift:OK)."
+      ],
+      "generatedAt": "2026-11-30T11:16:52.163Z",
+      "validUntil": "2026-11-30T11:31:52.163Z",
+      "feedIntegrity": {
+        "valid": true,
+        "spotSource": "Swissquote Spot XAU/USD BBO",
+        "candleSource": "OANDA:XAUUSD Spot OHLC Stream",
+        "priceBasis": "Structural OHLC: Real-time OANDA Spot XAU/USD · Execution/Monitoring: Real-time Swissquote Spot XAU/USD BBO",
+        "spotPrice": 3662.47,
+        "futuresPrice": null,
+        "basisDiffUsd": null,
+        "basisDiffPct": null,
+        "spreadUsd": 0.634,
+        "spreadAcceptable": true,
+        "staleFeeds": [],
+        "ohlcErrors": [],
+        "gapWarnings": [],
+        "closedCandlesVerified": true,
+        "blockingReasons": []
+      },
+      "newsProtection": {
+        "status": "CLEAR",
+        "warningActive": false,
+        "blocked": false,
+        "safeFallbackActive": false,
+        "reasonCode": "NONE",
+        "headline": "NO IMMINENT HIGH-IMPACT USD NEWS",
+        "subtext": "Next USD High-Impact event: Average Hourly Earnings m/m on Friday, December 4 at 7:00 PM IST.",
+        "activeEvent": null,
+        "upcomingEvent": {
+          "id": "ff-1796391000000-average-hourly-earnings-m-m",
+          "title": "Average Hourly Earnings m/m",
+          "currency": "USD",
+          "impact": "HIGH",
+          "timestampMs": 1796391000000,
+          "isoUtc": "2026-12-04T13:30:00.000Z",
+          "istDateKey": "2026-12-04",
+          "istDateLabel": "Friday, December 4",
+          "istYear": "2026",
+          "istTimeLabel": "7:00 PM",
+          "actual": null,
+          "forecast": "0.3%",
+          "previous": "0.4%",
+          "source": "Forex Factory"
+        },
+        "minutesToEvent": 5894,
+        "minutesSinceEvent": null,
+        "marketStability": {
+          "quoteLive": true,
+          "spreadOk": true,
+          "spreadUsd": 0.634,
+          "volatilityOk": true,
+          "volatilityDetail": "Volatility and spread normalized"
+        },
+        "feedStatus": "LIVE",
+        "dataStatusWarning": null,
+        "evaluatedAt": "2026-11-30T11:16:52.163Z",
+        "config": {
+          "warningLeadMinutes": 60,
+          "preEventBlockMinutes": 15,
+          "minPostEventBlockMinutes": 15,
+          "maxPostEventBlockMinutes": 45,
+          "maxNewsCacheAgeMinutes": 60
+        }
+      }
+    },
+    "newsProtection": {
+      "status": "CLEAR",
+      "warningActive": false,
+      "blocked": false,
+      "safeFallbackActive": false,
+      "reasonCode": "NONE",
+      "headline": "NO IMMINENT HIGH-IMPACT USD NEWS",
+      "subtext": "Next USD High-Impact event: Average Hourly Earnings m/m on Friday, December 4 at 7:00 PM IST.",
+      "activeEvent": null,
+      "upcomingEvent": {
+        "id": "ff-1796391000000-average-hourly-earnings-m-m",
+        "title": "Average Hourly Earnings m/m",
+        "currency": "USD",
+        "impact": "HIGH",
+        "timestampMs": 1796391000000,
+        "isoUtc": "2026-12-04T13:30:00.000Z",
+        "istDateKey": "2026-12-04",
+        "istDateLabel": "Friday, December 4",
+        "istYear": "2026",
+        "istTimeLabel": "7:00 PM",
+        "actual": null,
+        "forecast": "0.3%",
+        "previous": "0.4%",
+        "source": "Forex Factory"
+      },
+      "minutesToEvent": 5894,
+      "minutesSinceEvent": null,
+      "marketStability": {
+        "quoteLive": true,
+        "spreadOk": true,
+        "spreadUsd": 0.634,
+        "volatilityOk": true,
+        "volatilityDetail": "Volatility and spread normalized"
+      },
+      "feedStatus": "LIVE",
+      "dataStatusWarning": null,
+      "evaluatedAt": "2026-11-30T11:16:52.163Z",
+      "config": {
+        "warningLeadMinutes": 60,
+        "preEventBlockMinutes": 15,
+        "minPostEventBlockMinutes": 15,
+        "maxPostEventBlockMinutes": 45,
+        "maxNewsCacheAgeMinutes": 60
+      }
+    }
+  },
+  {
     "id": "5bfc6fea-01c6-4636-ad2a-0191310e598c",
     "createdAt": "2026-11-26T13:00:22.525Z",
     "marketDataTimestamp": 1795698022303,
