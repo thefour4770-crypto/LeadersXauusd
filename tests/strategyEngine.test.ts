@@ -2518,3 +2518,81 @@ test('43. SURE Gate 4 blocks BUY/SELL entries immediately after 15M >=68% reject
   assert.equal(res5mBearBlocked.evaluation.mandatoryGates[3].passed, false);
   assert.ok(res5mBearBlocked.evaluation.mandatoryGates[3].detail.includes('moved strongly against BULLISH'));
 });
+
+test('44. Full 5-MA 1H breakout unlocks Gate 2 at ADX>=17.5 with DMI spread>=4.0 and front-runs structural TP by 0.30xATR', () => {
+  const indicators = createAutoPerfectIndicators();
+  const bull = buildBullishDatasets(3665);
+
+  // Part A: Prior range/chop followed by a steady staircase rally aligning price > EMA9 > EMA21 >= EMA50 & SMA20/50
+  // with ADX in [17.5, 19.0) and (+DI - -DI) in [4.0, 6.0)
+  const raw1H = bull.datasets.tf1H.candles;
+  const c1H: typeof raw1H = [];
+  for (let idx = 0; idx < raw1H.length; idx++) {
+    const c = raw1H[idx];
+    if (idx < raw1H.length - 24) {
+      const phaseIdx = idx - (raw1H.length - 120);
+      const p = Number((3620 + Math.sin(phaseIdx * 0.8) * 6).toFixed(2));
+      c1H.push({ ...c, open: p, high: p + 5, low: p - 5, close: p });
+    } else {
+      const k = idx - (raw1H.length - 24);
+      const delta = k % 3 === 1 ? -4 : 2.75;
+      const prev = c1H[c1H.length - 1].close;
+      const close = Number((prev + delta).toFixed(2));
+      c1H.push({
+        ...c,
+        open: prev,
+        high: Number((Math.max(prev, close) + 2).toFixed(2)),
+        low: Number((Math.min(prev, close) - 2).toFixed(2)),
+        close,
+      });
+    }
+  }
+
+  const resGate2 = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1H) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+
+  assert.ok(
+    (resGate2.evaluation.trend1H.adxValue ?? 0) >= 17.5 && (resGate2.evaluation.trend1H.adxValue ?? 99) < 19.0,
+    `Expected lagged 1H ADX in [17.5, 19.0), got ${resGate2.evaluation.trend1H.adxValue}`
+  );
+  const plusDI = resGate2.evaluation.trend1H.plusDI ?? 0;
+  const minusDI = resGate2.evaluation.trend1H.minusDI ?? 0;
+  assert.ok(
+    plusDI - minusDI >= 4.0 && plusDI - minusDI < 6.0,
+    `Expected (+DI - -DI) in [4.0, 6.0), got ${(plusDI - minusDI).toFixed(2)}`
+  );
+  assert.equal(resGate2.evaluation.trend1H.bias, 'BULLISH');
+  assert.equal(resGate2.evaluation.mandatoryGates[1].passed, true);
+
+  // Part B: Spot resistance wall inside [1.55R, 2.8R] gets front-run by ~0.30x ATR(5m) while keeping >= 1:1.50 R:R
+  const c1HWall = bull.datasets.tf1H.candles.map((c) => ({ ...c }));
+  const wallIdx = c1HWall.length - 18;
+  const resistanceWall = Number((bull.quote.mid + 18.5).toFixed(2));
+  c1HWall[wallIdx] = {
+    ...c1HWall[wallIdx],
+    high: resistanceWall,
+    close: Number(Math.min(c1HWall[wallIdx].close, resistanceWall - 3).toFixed(2)),
+  };
+  const resTpBuffer = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1HWall) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(resTpBuffer.evaluation.action, 'BUY');
+  assert.ok(resTpBuffer.tradeLevels != null);
+  assert.ok(
+    resTpBuffer.tradeLevels!.takeProfit1 < resistanceWall,
+    `Expected buffered TP (${resTpBuffer.tradeLevels!.takeProfit1}) below exact resistance (${resistanceWall})`
+  );
+  const actualRr =
+    (resTpBuffer.tradeLevels!.takeProfit1 - resTpBuffer.tradeLevels!.referencePrice) /
+    resTpBuffer.tradeLevels!.riskPoints;
+  assert.ok(actualRr >= 1.5, `Expected R:R >= 1.50 after front-run buffer, got ${actualRr.toFixed(2)}`);
+});

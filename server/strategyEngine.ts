@@ -1426,7 +1426,9 @@ export function evaluateStrictMultiTimeframeStrategy(
           ? 14.5
           : diSpreadBull >= 8.0 && emaBull1H && stDir1H > 0
           ? 15.5
-          : diSpreadBull >= 6.0 && emaBull1H
+          : emaBull1H &&
+            (diSpreadBull >= 6.0 ||
+              (diSpreadBull >= 4.0 && (sma50_1H == null || price1H > sma50_1H)))
           ? 17.5
           : mode === 'SURE'
           ? diSpreadBull >= 8.0
@@ -1440,7 +1442,9 @@ export function evaluateStrictMultiTimeframeStrategy(
             ? 14.5
             : diSpreadBear >= 8.0 && emaBear1H && stDir1H < 0
             ? 15.5
-            : diSpreadBear >= 6.0 && emaBear1H
+            : emaBear1H &&
+              (diSpreadBear >= 6.0 ||
+                (diSpreadBear >= 4.0 && (sma50_1H == null || price1H < sma50_1H)))
             ? 17.5
             : mode === 'SURE'
             ? diSpreadBear >= 8.0
@@ -2140,7 +2144,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         demandFloor ??
         spotSupports5m.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
         recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
-        majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.4) ??
+        majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.6) ??
         null;
       const noiseFloorDist =
         mode === 'SURE'
@@ -2179,7 +2183,11 @@ export function evaluateStrictMultiTimeframeStrategy(
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
-      const singleTp = Number((structuralTarget ?? spotEntry + stopDistance * defaultRrMult).toFixed(2));
+      const bufferedStructuralTarget =
+        structuralTarget != null
+          ? Math.max(spotEntry + stopDistance * 1.5, structuralTarget - atr5mRaw * 0.3)
+          : null;
+      const singleTp = Number((bufferedStructuralTarget ?? spotEntry + stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (singleTp - spotEntry) / stopDistance : 0;
       const rrValid = rrNum >= 1.5 && blockingWall == null;
 
@@ -2232,7 +2240,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         supplyCeiling ??
         spotResistances5m.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
         recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
-        majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.4) ??
+        majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.6) ??
         null;
       const noiseFloorDist =
         mode === 'SURE'
@@ -2268,7 +2276,11 @@ export function evaluateStrictMultiTimeframeStrategy(
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
-      const singleTp = Number((structuralTarget ?? spotEntry - stopDistance * defaultRrMult).toFixed(2));
+      const bufferedStructuralTarget =
+        structuralTarget != null
+          ? Math.min(spotEntry - stopDistance * 1.5, structuralTarget + atr5mRaw * 0.3)
+          : null;
+      const singleTp = Number((bufferedStructuralTarget ?? spotEntry - stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (spotEntry - singleTp) / stopDistance : 0;
       const rrValid = rrNum >= 1.5 && blockingWall == null;
 
