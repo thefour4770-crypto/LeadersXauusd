@@ -113,6 +113,7 @@ test('mergeSureSignalHistories preserves completed Firestore history when server
   assert.equal(stats.slHits, 1);
   assert.equal(stats.winRatePct, 50);
   assert.equal(stats.avgRiskReward, 2);
+  assert.equal(stats.netPnlPoints, 5);
 });
 
 test('mergeAnalysisReports merges Firestore + server reports deduplicated newest-first', () => {
@@ -246,6 +247,74 @@ test('restoreActiveSureSignal finalizes orphaned stale ACTIVE signal when a newe
     assert.notEqual(settledOrphan.status, 'ACTIVE');
     assert.ok(settledOrphan.closedAt);
     assert.equal(status.activeSignal?.id, 'srv-active-2');
+  } finally {
+    setSureSignalsStoreFile(null);
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('resolveCandleClosedAtMs records actual closed candle timestamp instead of inflating duration to recovery Date.now()', async () => {
+  const { resolveCandleClosedAtMs } = await import('../server/sureScanner.ts');
+
+  const createdAt = '2026-11-19T10:00:00.000Z';
+  const createdMs = new Date(createdAt).getTime();
+  // Candle opened 14 minutes after creation, closed 15 minutes after creation
+  const hitCandleTimeSec = Math.floor(createdMs / 1000) + 14 * 60;
+  // Recovery runs 3 hours later
+  const recoveryNowMs = createdMs + 3 * 3_600_000;
+
+  const resolvedMs = resolveCandleClosedAtMs(hitCandleTimeSec, createdAt, recoveryNowMs);
+  assert.equal(resolvedMs - createdMs, 15 * 60_000);
+
+  // If hit occurred on the same creation minute (candleTime <= createdSec), never negative duration
+  const sameMinSec = Math.floor(createdMs / 1000) - 60;
+  const boundedMs = resolveCandleClosedAtMs(sameMinSec, createdAt, recoveryNowMs);
+  assert.equal(boundedMs, createdMs);
+});
+
+test('checkAndCloseActiveSignalAtPrice settles ACTIVE trade immediately at TP/SL tick and updates stats netPnlPoints', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const {
+    computeSureHistoryStats,
+    listSureSignals,
+    saveSureSignal,
+    setSureSignalsStoreFile,
+  } = await import('../server/sureSignalsStore.ts');
+  const { checkAndCloseActiveSignalAtPrice } = await import('../server/sureScanner.ts');
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'leaders-sure-tick-close-'));
+  setSureSignalsStoreFile(path.join(tmpDir, 'sure-signals.json'));
+
+  try {
+    const createdMs = Date.parse('2026-11-19T09:00:00.000Z');
+    const activeSig = makeSure({
+      id: 'tick-tp-1',
+      createdAt: new Date(createdMs).toISOString(),
+      status: 'ACTIVE',
+    });
+    await saveSureSignal(activeSig);
+
+    // Tick below TP does not close
+    const notClosed = await checkAndCloseActiveSignalAtPrice(2655, createdMs + 60_000);
+    assert.equal(notClosed, false);
+
+    // Tick reaches TP (2660.5)
+    const closed = await checkAndCloseActiveSignalAtPrice(2660.5, createdMs + 180_000);
+    assert.equal(closed, true);
+
+    const history = await listSureSignals();
+    assert.equal(history.length, 1);
+    assert.equal(history[0].status, 'TP_HIT');
+    assert.equal(history[0].pnlPoints, 10);
+    assert.equal(history[0].durationMs, 180_000);
+
+    const stats = computeSureHistoryStats(history);
+    assert.equal(stats.totalSignals, 1);
+    assert.equal(stats.tpHits, 1);
+    assert.equal(stats.winRatePct, 100);
+    assert.equal(stats.netPnlPoints, 10);
   } finally {
     setSureSignalsStoreFile(null);
     await fs.rm(tmpDir, { recursive: true, force: true });

@@ -387,6 +387,7 @@ export interface SureHistoryStats {
   winRatePct: number | null;
   avgRiskReward: number | null;
   avgDurationMs: number | null;
+  netPnlPoints?: number;
 }
 
 export interface SureSignalScanStatus {

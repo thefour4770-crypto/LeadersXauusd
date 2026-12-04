@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -34,6 +34,10 @@ import {
   syncWebPushSubscriptionIfEnabled,
   unlockAlertAudio,
 } from './utils/phoneNotifications.ts';
+import {
+  computeClientSureStats,
+  mergeSureSignalHistories,
+} from './utils/historyMerge.ts';
 import { publishLiveQuote, useLiveQuoteState } from './contexts/LiveQuoteContext.tsx';
 import { NewsCalendarView } from './components/NewsCalendarView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
@@ -44,6 +48,82 @@ import { SureSignalsView } from './components/SureSignalsView.tsx';
 import { TradeView } from './components/TradeView.tsx';
 import { useOnlineStatus } from './hooks/usePWAInstall.ts';
 import { fetchWithTimeout, safeFixed, safeNumber } from './utils/format.ts';
+
+const LOCAL_SURE_HISTORY_KEY = 'leaders_sure_history_v1';
+const LOCAL_DELETED_ACTIVE_KEY = 'leaders_deleted_active_sure_ids_v1';
+
+function isValidLocalSureEntry(raw: unknown): raw is SureSignalEntry {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as Record<string, unknown>;
+  const tl = r.tradeLevels as Record<string, unknown> | undefined;
+  return (
+    typeof r.id === 'string' &&
+    r.id.length > 0 &&
+    typeof r.createdAt === 'string' &&
+    (r.direction === 'BUY' || r.direction === 'SELL') &&
+    typeof r.spotPrice === 'number' &&
+    Number.isFinite(r.spotPrice) &&
+    tl != null &&
+    typeof tl === 'object' &&
+    typeof tl.referencePrice === 'number' &&
+    Number.isFinite(tl.referencePrice) &&
+    typeof tl.stopLoss === 'number' &&
+    Number.isFinite(tl.stopLoss) &&
+    typeof tl.takeProfit1 === 'number' &&
+    Number.isFinite(tl.takeProfit1)
+  );
+}
+
+function readDeletedActiveSureIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DELETED_ACTIVE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function persistDeletedActiveSureIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LOCAL_DELETED_ACTIVE_KEY,
+      JSON.stringify(Array.from(ids).slice(-50))
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function readLocalSureHistory(): SureSignalEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SURE_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidLocalSureEntry).slice(0, 200);
+  } catch {
+    return [];
+  }
+}
+
+function persistLocalSureHistory(entries: SureSignalEntry[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LOCAL_SURE_HISTORY_KEY,
+      JSON.stringify(entries.slice(0, 200))
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
 
 type BottomTab = 'TRADE' | 'NEWS' | 'SURE' | 'SIGNALS' | 'PROFILE';
 
@@ -110,6 +190,14 @@ export default function App() {
   const [bannerAlert, setBannerAlert] = useState<BannerNotification | null>(null);
   const isOnline = useOnlineStatus();
 
+  const [localSureHistory, setLocalSureHistory] = useState<SureSignalEntry[]>(() =>
+    readLocalSureHistory()
+  );
+  const [deletedActiveIds, setDeletedActiveIds] = useState<Set<string>>(() =>
+    readDeletedActiveSureIds()
+  );
+  const [serverSureHydrated, setServerSureHydrated] = useState(false);
+
   const pollStateRef = useRef<AdaptivePollState>(createAdaptivePollState());
   const latestQuoteRef = useRef<MarketQuote | null>(null);
   const latestQuoteErrorRef = useRef<string | null>(null);
@@ -119,6 +207,7 @@ export default function App() {
   activeTabRef.current = activeTab;
   const sureStatusesRef = useRef<Map<string, SureSignalStatus>>(new Map());
   const sureBaselineHydratedRef = useRef(false);
+  const restoredActiveIdsRef = useRef<Set<string>>(new Set());
 
   const applyIncomingQuote = useCallback((nextQuote: MarketQuote | null, ok: boolean) => {
     if (nextQuote && nextQuote.freshness !== 'UNAVAILABLE' && nextQuote.mid > 0) {
@@ -209,6 +298,7 @@ export default function App() {
     ) => {
       if (nextStatus) {
         setSureStatus(nextStatus);
+        setServerSureHydrated(true);
         setSureLoading(false);
         if (nextStatus.newsProtection) {
           setNewsProtection(nextStatus.newsProtection);
@@ -266,6 +356,17 @@ export default function App() {
 
   const handleDeleteSureSignal = useCallback(
     async (id: string) => {
+      const nextDeleted = new Set(deletedActiveIds);
+      nextDeleted.add(id);
+      setDeletedActiveIds(nextDeleted);
+      persistDeletedActiveSureIds(nextDeleted);
+
+      setLocalSureHistory((prev) => {
+        const filtered = prev.filter((h) => !(h.id === id && h.status === 'ACTIVE'));
+        persistLocalSureHistory(filtered);
+        return filtered;
+      });
+
       try {
         const res = await fetchWithTimeout(
           `/api/sure-signals/${encodeURIComponent(id)}`,
@@ -290,7 +391,7 @@ export default function App() {
         // Ignore transient network error while deleting SURE signal
       }
     },
-    [applyIncomingSureStatus]
+    [applyIncomingSureStatus, deletedActiveIds]
   );
 
   // Automatically unlock Web Audio on first tap/keypress when alerts are enabled in localStorage
@@ -541,12 +642,114 @@ export default function App() {
     void fetchNewsCalendar(true);
   }, [fetchNewsCalendar]);
 
+  const effectiveSureHistory = useMemo(() => {
+    const serverHistory = sureStatus?.history ?? [];
+    return mergeSureSignalHistories(serverHistory, localSureHistory).filter(
+      (entry) => !(entry.status === 'ACTIVE' && deletedActiveIds.has(entry.id))
+    );
+  }, [sureStatus?.history, localSureHistory, deletedActiveIds]);
+
+  const effectiveSureStatus = useMemo<SureSignalScanStatus | null>(() => {
+    if (!sureStatus) {
+      if (effectiveSureHistory.length === 0) return null;
+      const activeFromBackup = effectiveSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+      return {
+        scanning: false,
+        tradeLocked: Boolean(activeFromBackup),
+        lastScannedAt: null,
+        nextScanAt: null,
+        scanIntervalMs: 60_000,
+        monitoringMode: 'REALTIME_SPOT_BBO',
+        marketState: activeFromBackup
+          ? activeFromBackup.direction === 'BUY'
+            ? 'SURE_BUY'
+            : 'SURE_SELL'
+          : 'NO_SURE_SIGNAL',
+        latestPrice: null,
+        latestConfidencePct: activeFromBackup?.confidencePct ?? 0,
+        latestScore: activeFromBackup?.combinedScore ?? 0,
+        latestSetupScore: activeFromBackup?.setupScore ?? 0,
+        latestAdx: activeFromBackup?.adxValue ?? null,
+        reason: 'Restoring saved SURE history & synchronizing live market telemetry...',
+        checks: [],
+        activeSignal: effectiveSureHistory[0] ?? null,
+        history: effectiveSureHistory,
+        stats: computeClientSureStats(effectiveSureHistory),
+      };
+    }
+
+    const activeFromMerged = effectiveSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+    const isNewsBlockedNow =
+      (newsProtection ?? sureStatus.newsProtection)?.blocked === true ||
+      sureStatus.marketState === 'NEWS_PAUSED';
+    const nextSpotlight = isNewsBlockedNow
+      ? null
+      : activeFromMerged ?? sureStatus.activeSignal ?? effectiveSureHistory[0] ?? null;
+
+    return {
+      ...sureStatus,
+      tradeLocked: Boolean(activeFromMerged) || sureStatus.tradeLocked,
+      activeSignal: nextSpotlight,
+      history: effectiveSureHistory,
+      stats: computeClientSureStats(effectiveSureHistory),
+    };
+  }, [sureStatus, effectiveSureHistory, newsProtection]);
+
+  // Persist merged real SURE history to localStorage mirror
+  useEffect(() => {
+    if (effectiveSureHistory.length > 0) {
+      persistLocalSureHistory(effectiveSureHistory);
+    }
+  }, [effectiveSureHistory]);
+
+  // Restore any orphaned ACTIVE signal from cloud/local backup after server restart
+  useEffect(() => {
+    if (!serverSureHydrated) return;
+    const serverHistory = sureStatus?.history ?? [];
+    const serverIds = new Set(serverHistory.map((h) => h.id));
+    const orphanActive = effectiveSureHistory.find(
+      (entry) =>
+        entry.status === 'ACTIVE' &&
+        !serverIds.has(entry.id) &&
+        !deletedActiveIds.has(entry.id) &&
+        !restoredActiveIdsRef.current.has(entry.id)
+    );
+    if (!orphanActive) return;
+
+    restoredActiveIdsRef.current.add(orphanActive.id);
+    void fetchWithTimeout(
+      '/api/sure-signals/sync-active',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry: orphanActive }),
+      },
+      12_000
+    )
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        if (json?.sureStatus) {
+          applyIncomingSureStatus(json.sureStatus as SureSignalScanStatus);
+        }
+      })
+      .catch(() => {
+        restoredActiveIdsRef.current.delete(orphanActive.id);
+      });
+  }, [
+    serverSureHydrated,
+    sureStatus?.history,
+    effectiveSureHistory,
+    deletedActiveIds,
+    applyIncomingSureStatus,
+  ]);
+
   const effectiveNewsProtection =
-    newsProtection ?? sureStatus?.newsProtection ?? newsCalendar?.protection ?? null;
+    newsProtection ?? effectiveSureStatus?.newsProtection ?? newsCalendar?.protection ?? null;
   const isNewsPaused =
-    effectiveNewsProtection?.blocked === true || sureStatus?.marketState === 'NEWS_PAUSED';
-  const activeTradeLocked = (sureStatus?.tradeLocked ?? false) && !isNewsPaused;
-  const navSureMarketState = sureStatus?.marketState;
+    effectiveNewsProtection?.blocked === true || effectiveSureStatus?.marketState === 'NEWS_PAUSED';
+  const activeTradeLocked = (effectiveSureStatus?.tradeLocked ?? false) && !isNewsPaused;
+  const navSureMarketState = effectiveSureStatus?.marketState;
 
   return (
     <div
@@ -681,7 +884,7 @@ export default function App() {
           />
         ) : activeTab === 'SURE' ? (
           <SureSignalsView
-            sureStatus={sureStatus}
+            sureStatus={effectiveSureStatus}
             newsProtection={effectiveNewsProtection}
             loading={sureLoading}
             onDeleteHistoryItem={handleDeleteSureSignal}

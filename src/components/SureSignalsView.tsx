@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   NewsProtectionState,
+  SureHistoryStats,
   SureSignalEntry,
   SureSignalScanStatus,
   SureSignalStatus,
@@ -44,6 +45,18 @@ import { SureIconBadge } from './SureIconBadge.tsx';
 import { TradeLevelsScale } from './TradeLevelsScale.tsx';
 
 const EMPTY_CHECKS: SureSignalScanStatus['checks'] = [];
+
+const DEFAULT_STATS: SureHistoryStats = {
+  totalSignals: 0,
+  tpHits: 0,
+  slHits: 0,
+  ambiguousOutcomes: 0,
+  activeSignals: 0,
+  winRatePct: null,
+  avgRiskReward: null,
+  avgDurationMs: null,
+  netPnlPoints: 0,
+};
 
 interface SureSignalsViewProps {
   sureStatus: SureSignalScanStatus | null;
@@ -230,7 +243,7 @@ export const SureSignalsView = memo(function SureSignalsView({
   const spotlightBadge = useMemo(() => getStatusBadge(spotlightStatus), [spotlightStatus]);
   const checks = useMemo(() => sureStatus?.checks ?? EMPTY_CHECKS, [sureStatus?.checks]);
   const passedCount = useMemo(() => checks.filter((c) => c.passed).length, [checks]);
-  const stats = sureStatus?.stats;
+  const stats = sureStatus?.stats ?? DEFAULT_STATS;
   const evalData = isNewsPaused ? undefined : sureStatus?.strategyEvaluation;
   const isFeedUnavailable = sureStatus?.marketState === 'UNAVAILABLE';
   const isMarketClosed =
@@ -770,54 +783,68 @@ export const SureSignalsView = memo(function SureSignalsView({
       )}
 
       {/* Real SURE Performance Statistics Card (Excluding ACTIVE & AMBIGUOUS from Win Rate) */}
-      {stats && (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-display font-semibold text-[#F5D061]">
-              SURE Signal Performance Statistics
-            </h2>
-            <span className="text-[11px] font-mono text-zinc-500">
-              Win rate excludes ACTIVE & AMBIGUOUS outcomes
-            </span>
+      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-display font-semibold text-[#F5D061]">
+            SURE Signal Performance Statistics
+          </h2>
+          <span className="text-[11px] font-mono text-zinc-500">
+            Win rate excludes ACTIVE & AMBIGUOUS outcomes
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-xs">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+            <div className="text-[10px] text-zinc-500">Completed</div>
+            <div className="text-sm font-bold text-zinc-100">{stats.totalSignals}</div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 font-mono tabular-nums text-xs">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
-              <div className="text-[10px] text-zinc-500">Completed</div>
-              <div className="text-sm font-bold text-zinc-100">{stats.totalSignals}</div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/20 p-2.5">
-              <div className="text-[10px] text-emerald-400">TP Hits</div>
-              <div className="text-sm font-bold text-emerald-400">{stats.tpHits}</div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-red-500/20 p-2.5">
-              <div className="text-[10px] text-red-400">SL Hits</div>
-              <div className="text-sm font-bold text-red-400">{stats.slHits}</div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-amber-500/20 p-2.5">
-              <div className="text-[10px] text-amber-300">Ambiguous</div>
-              <div className="text-sm font-bold text-amber-300">{stats.ambiguousOutcomes}</div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
-              <div className="text-[10px] text-zinc-400">Win Rate</div>
-              <div className="text-sm font-bold text-[#F5D061]">
-                {stats.winRatePct != null ? `${stats.winRatePct}%` : '—'}
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
-              <div className="text-[10px] text-zinc-400">Avg R:R</div>
-              <div className="text-sm font-bold text-zinc-100">
-                {stats.avgRiskReward != null ? `1 : ${safeFixed(stats.avgRiskReward)}` : '—'}
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
-              <div className="text-[10px] text-zinc-400">Avg Duration</div>
-              <div className="text-sm font-bold text-zinc-100">
-                {formattedAvgDuration}
-              </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/20 p-2.5">
+            <div className="text-[10px] text-emerald-400">TP Hits</div>
+            <div className="text-sm font-bold text-emerald-400">{stats.tpHits}</div>
+          </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-red-500/20 p-2.5">
+            <div className="text-[10px] text-red-400">SL Hits</div>
+            <div className="text-sm font-bold text-red-400">{stats.slHits}</div>
+          </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-amber-500/20 p-2.5">
+            <div className="text-[10px] text-amber-300">Ambiguous</div>
+            <div className="text-sm font-bold text-amber-300">{stats.ambiguousOutcomes}</div>
+          </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+            <div className="text-[10px] text-zinc-400">Win Rate</div>
+            <div className="text-sm font-bold text-[#F5D061]">
+              {stats.winRatePct != null ? `${stats.winRatePct}%` : '—'}
             </div>
           </div>
-        </section>
-      )}
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+            <div className="text-[10px] text-zinc-400">Net PnL</div>
+            <div
+              className={`text-sm font-bold ${
+                (stats.netPnlPoints ?? 0) > 0
+                  ? 'text-emerald-400'
+                  : (stats.netPnlPoints ?? 0) < 0
+                  ? 'text-red-400'
+                  : 'text-zinc-100'
+              }`}
+            >
+              {stats.totalSignals > 0
+                ? `${(stats.netPnlPoints ?? 0) >= 0 ? '+' : ''}${safeFixed(stats.netPnlPoints, 2, '0.00')} pts`
+                : '—'}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+            <div className="text-[10px] text-zinc-400">Avg R:R</div>
+            <div className="text-sm font-bold text-zinc-100">
+              {stats.avgRiskReward != null ? `1 : ${safeFixed(stats.avgRiskReward)}` : '—'}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+            <div className="text-[10px] text-zinc-400">Avg Duration</div>
+            <div className="text-sm font-bold text-zinc-100">
+              {formattedAvgDuration}
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Mandatory Strict SURE Gates */}
       {!isNewsPaused && checks.length > 0 && (

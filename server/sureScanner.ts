@@ -4,6 +4,7 @@ import {
   createAutoPerfectIndicators,
 } from '../src/constants/indicators.ts';
 import type {
+  Candle,
   MarketQuote,
   SureSignalCheckItem,
   SureSignalEntry,
@@ -13,6 +14,7 @@ import type {
 import { fetchStrategyDatasets } from './analyzer.ts';
 import {
   fetchLiveXauUsdQuote,
+  fetchTradingViewSpotCandles,
   getRecordedSpot1mCandlesSince,
   subscribeLiveQuotes,
 } from './marketData.ts';
@@ -108,6 +110,7 @@ let latestStatus: SureSignalScanStatus = {
     winRatePct: null,
     avgRiskReward: null,
     avgDurationMs: null,
+    netPnlPoints: 0,
   },
 };
 
@@ -153,6 +156,43 @@ function formatOutcomeBanner(status: SureSignalStatus): string {
   return 'ACTIVE';
 }
 
+const IS_TEST_ENV = Boolean(
+  process.env.NODE_TEST_CONTEXT || process.argv.some((a) => a.includes('--test'))
+);
+
+export function resolveCandleClosedAtMs(
+  candleTimeSec: number,
+  createdAtIso: string,
+  nowMs = Date.now()
+): number {
+  const createdMs = new Date(createdAtIso).getTime();
+  const rawCloseMs = (candleTimeSec + 60) * 1000;
+  const boundedLow = Number.isFinite(createdMs) ? Math.max(createdMs, rawCloseMs) : rawCloseMs;
+  return Math.min(nowMs, boundedLow);
+}
+
+async function getRecoverySpot1mCandlesSince(startSec: number): Promise<Candle[]> {
+  const recorded = await getRecordedSpot1mCandlesSince(startSec).catch(() => [] as Candle[]);
+  const tvDataset = IS_TEST_ENV
+    ? null
+    : await fetchTradingViewSpotCandles('1m', 300).catch(() => null);
+
+  if (!tvDataset || tvDataset.candles.length === 0) {
+    return recorded;
+  }
+
+  const byTime = new Map<number, Candle>();
+  for (const bar of tvDataset.candles) {
+    if (bar.time >= startSec) {
+      byTime.set(bar.time, bar);
+    }
+  }
+  for (const bar of recorded) {
+    byTime.set(bar.time, bar);
+  }
+  return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+}
+
 /**
  * Checks if any missed closed 1m Spot candles occurred while server was offline/restarting
  * and settles the active trade accurately (TP_HIT, SL_HIT, or AMBIGUOUS).
@@ -164,7 +204,7 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
 
   const createdMs = new Date(active.createdAt).getTime();
   const startSec = Number.isFinite(createdMs) ? Math.floor(createdMs / 1000) : Math.floor(Date.now() / 1000) - 3_600;
-  const candlesSince = await getRecordedSpot1mCandlesSince(startSec);
+  const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
   if (candlesSince.length === 0) return null;
 
   const outcome = evaluateCandleOutcome(
@@ -177,7 +217,7 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
 
   if (!outcome) return null;
 
-  const closedAtMs = Math.max(Date.now(), (outcome.candleTime + 60) * 1000);
+  const closedAtMs = resolveCandleClosedAtMs(outcome.candleTime, active.createdAt);
   const closedAt = new Date(closedAtMs).toISOString();
   const durationMs = Number.isFinite(createdMs) ? Math.max(0, closedAtMs - createdMs) : 0;
 
@@ -321,11 +361,22 @@ export async function checkAndCloseActiveSignalAtPrice(
 }
 
 export async function getSureSignalStatus(): Promise<SureSignalScanStatus> {
-  const history = await listSureSignals();
-  const active = findActiveTrade(history);
+  const quote = IS_TEST_ENV ? null : await fetchLiveXauUsdQuote().catch(() => null);
+  let history = await listSureSignals();
+  let active = findActiveTrade(history);
+
+  if (active && quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0) {
+    const closed = await checkAndCloseActiveSignalAtPrice(quote.mid).catch(() => false);
+    if (closed) {
+      history = await listSureSignals();
+      active = findActiveTrade(history);
+    }
+  }
+
   const spotlight = pickSpotlightSignal(history);
-  const quote = await fetchLiveXauUsdQuote().catch(() => null);
-  const newsProtection = await evaluateCurrentNewsProtection({ quote }).catch(() => null);
+  const newsProtection = IS_TEST_ENV
+    ? null
+    : await evaluateCurrentNewsProtection({ quote }).catch(() => null);
 
   const isNewsBlocked = newsProtection?.blocked === true;
 
@@ -732,7 +783,7 @@ export async function restoreActiveSureSignal(
   if (!alreadyKnown && !currentActive) {
     await saveSureSignal({ ...entry, status: 'ACTIVE' });
     await reconcileMissedSpotCandlesForActiveTrade().catch(() => null);
-    const quote = await fetchLiveXauUsdQuote().catch(() => null);
+    const quote = IS_TEST_ENV ? null : await fetchLiveXauUsdQuote().catch(() => null);
     if (quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0) {
       await checkAndCloseActiveSignalAtPrice(quote.mid);
     }
@@ -740,8 +791,11 @@ export async function restoreActiveSureSignal(
     // Another ACTIVE signal already holds the server's 1-active lock (e.g. after container restart).
     // Resolve this orphaned Firestore ACTIVE signal cleanly against Spot candles/quote or close as AMBIGUOUS
     // so two ACTIVE signals never coexist across history and Firestore.
-    const startSec = Math.floor(new Date(entry.createdAt).getTime() / 1000);
-    const candlesSince = await getRecordedSpot1mCandlesSince(startSec).catch(() => []);
+    const rawStartSec = Math.floor(new Date(entry.createdAt).getTime() / 1000);
+    const startSec = Number.isFinite(rawStartSec)
+      ? rawStartSec
+      : Math.floor(Date.now() / 1000) - 3_600;
+    const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
     const candleOutcome =
       candlesSince.length > 0
         ? evaluateCandleOutcome(
@@ -752,7 +806,7 @@ export async function restoreActiveSureSignal(
             candlesSince
           )
         : null;
-    const quote = await fetchLiveXauUsdQuote().catch(() => null);
+    const quote = IS_TEST_ENV ? null : await fetchLiveXauUsdQuote().catch(() => null);
     const validQuotePrice =
       quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
     const tickOutcome =
@@ -769,7 +823,7 @@ export async function restoreActiveSureSignal(
     const nowMs = Date.now();
     const createdMs = new Date(entry.createdAt).getTime();
     const resolvedClosedMs = candleOutcome
-      ? Math.max(nowMs, (candleOutcome.candleTime + 60) * 1000)
+      ? resolveCandleClosedAtMs(candleOutcome.candleTime, entry.createdAt, nowMs)
       : nowMs;
     const closedAt = new Date(resolvedClosedMs).toISOString();
     const durationMs = Number.isFinite(createdMs) ? Math.max(0, resolvedClosedMs - createdMs) : 0;

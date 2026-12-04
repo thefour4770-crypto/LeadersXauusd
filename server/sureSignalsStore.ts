@@ -234,6 +234,14 @@ export function computeSureHistoryStats(history: SureSignalEntry[]): SureHistory
       ? Math.round(durations.reduce((s, v) => s + v, 0) / durations.length)
       : null;
 
+  const pnlValues = completed
+    .map((c) => c.pnlPoints)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const netPnlPoints =
+    pnlValues.length > 0
+      ? Number(pnlValues.reduce((s, v) => s + v, 0).toFixed(2))
+      : 0;
+
   return {
     totalSignals: completed.length,
     tpHits,
@@ -243,5 +251,6 @@ export function computeSureHistoryStats(history: SureSignalEntry[]): SureHistory
     winRatePct,
     avgRiskReward,
     avgDurationMs,
+    netPnlPoints,
   };
 }
