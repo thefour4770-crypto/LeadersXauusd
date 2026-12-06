@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Candle, CandleDataset, FreshnessStatus, MarketQuote, Timeframe } from '../src/types/market.ts';
+import { isGoldMarketWeekendClosed } from '../src/utils/marketHours.ts';
 
 const YAHOO_TIMEFRAME_MAP: Record<
   Timeframe,
@@ -509,9 +510,19 @@ function recordLiveSpotTick(price: number, timestampMs: number) {
 
 function scheduleNextCollectorTick() {
   if (IS_TEST_ENV || collectorTimer !== null) return;
+  const now = Date.now();
   const isActive =
-    quoteSubscribers.size > 0 || Date.now() - lastClientActivityAt < COLLECTOR_IDLE_AFTER_MS;
-  const delay = isActive ? COLLECTOR_ACTIVE_MS : COLLECTOR_IDLE_MS;
+    quoteSubscribers.size > 0 || now - lastClientActivityAt < COLLECTOR_IDLE_AFTER_MS;
+  const isWeekendClosed =
+    isGoldMarketWeekendClosed(now) &&
+    quoteCache.current?.data.freshness !== 'LIVE';
+  const delay = isWeekendClosed
+    ? isActive
+      ? 30_000
+      : 60_000
+    : isActive
+    ? COLLECTOR_ACTIVE_MS
+    : COLLECTOR_IDLE_MS;
 
   collectorTimer = setTimeout(async () => {
     collectorTimer = null;
@@ -1162,6 +1173,10 @@ export async function fetchTradingViewSpotCandles(
             if (settled) return;
             settled = true;
             clearTimeout(timeout);
+            ws.onopen = null;
+            ws.onmessage = null;
+            ws.onerror = null;
+            ws.onclose = null;
             try {
               ws.close();
             } catch {

@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import express from 'express';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { ALL_TIMEFRAMES, type SelectedIndicatorConfig, type Timeframe } from './src/types/market.ts';
 import { INDICATOR_CATALOG } from './src/constants/indicators.ts';
 import { DataUnavailableError, NewsBlockedError, runFullAnalysis } from './server/analyzer.ts';
@@ -107,8 +107,13 @@ async function startServer() {
     next();
   });
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'LEADERS XAUUSD', time: new Date().toISOString() });
+  app.get(['/api/health', '/healthz'], (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      service: 'LEADERS XAUUSD',
+      uptimeSec: Math.round(process.uptime()),
+      time: new Date().toISOString(),
+    });
   });
 
   app.get('/api/market/quote', async (_req, res) => {
@@ -357,7 +362,7 @@ async function startServer() {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       let status = await getSureSignalStatus();
       if (!status.tradeLocked && (forceRefresh || isSureStatusStaleForMinute(status))) {
-        status = await runSureSignalScan();
+        status = await runSureSignalScan({ forceRefresh });
       }
       res.json({ status: 'OK', sureStatus: status });
     } catch (err) {
@@ -514,12 +519,23 @@ async function startServer() {
     res.status(404).json({ status: 'NOT FOUND', error: 'API endpoint not found.' });
   });
 
-  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const distIndexFile = path.join(distDir, 'index.html');
+  const hasBuiltClient = fs.existsSync(distIndexFile);
+  const isRenderEnv = Boolean(
+    process.env.RENDER ||
+      process.env.RENDER_SERVICE_ID ||
+      process.env.RENDER_EXTERNAL_URL ||
+      process.env.RENDER_INSTANCE_ID
+  );
+  const isProd = process.env.NODE_ENV === 'production' || (isRenderEnv && hasBuiltClient);
+
   if (!isProd) {
     // Prevent Vite SPA index.html fallback when browsers check /sw.js in dev mode
     app.get('/sw.js', (_req, res) => {
       res.status(404).type('application/javascript').send('// Dev mode: Service worker inactive');
     });
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
@@ -546,8 +562,15 @@ async function startServer() {
       ],
     });
     app.use(vite.middlewares);
+  } else if (!hasBuiltClient) {
+    console.error(`Production build missing at ${distIndexFile}. Run "npm run build" before "npm start".`);
+    app.get('*', (_req, res) => {
+      res.status(503).json({
+        status: 'BUILD MISSING',
+        error: 'Frontend bundle not found. Run "npm run build" during deployment.',
+      });
+    });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(
       express.static(distDir, {
         setHeaders(res, filePath) {
@@ -572,7 +595,7 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(distIndexFile);
     });
   }
 
@@ -608,13 +631,29 @@ async function startServer() {
   );
 
   const PORT = Number(process.env.PORT) || 3000;
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`LEADERS XAUUSD server listening on http://0.0.0.0:${PORT}`);
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `LEADERS XAUUSD server (${isProd ? 'production' : 'development'}) listening on http://0.0.0.0:${PORT}`
+    );
     startNewsBackgroundMonitor(() => {
       void runSureSignalScan().catch(() => {});
     });
     startSureSignalBackgroundScanner();
   });
+
+  // Align timeouts cleanly with Render/Cloudflare reverse proxies (>60s) to avoid intermittent 502/503 resets
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}; closing LEADERS XAUUSD HTTP server...`);
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5_000).unref();
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 process.on('unhandledRejection', (reason) => {

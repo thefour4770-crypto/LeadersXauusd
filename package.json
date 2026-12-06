@@ -12,11 +12,15 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts"
   },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.1.1",
+    "autoprefixer": "^10.4.21",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.4.0",
@@ -26,7 +30,9 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "tailwindcss": "^4.3.3",
     "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
@@ -35,12 +41,9 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
-    "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "vite-plugin-pwa": "^2.0.0"
+    "typescript": "^7.0.2"
   }
 }

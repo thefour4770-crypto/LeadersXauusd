@@ -19,6 +19,7 @@ import {
   subscribeLiveQuotes,
 } from './marketData.ts';
 import { evaluateCurrentNewsProtection } from './newsCalendar.ts';
+import { isGoldMarketWeekendClosed } from '../src/utils/marketHours.ts';
 import {
   evaluateCandleOutcome,
   evaluateStrictMultiTimeframeStrategy,
@@ -433,7 +434,11 @@ export async function handleSureSignalDeleted(deletedId: string): Promise<SureSi
   return status;
 }
 
-export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
+const WEEKEND_IDLE_RESCAN_MS = 5 * 60_000;
+
+export async function runSureSignalScan(options?: {
+  forceRefresh?: boolean;
+}): Promise<SureSignalScanStatus> {
   if (inFlightScan) {
     return inFlightScan;
   }
@@ -494,6 +499,33 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
           newsProtection: lockedNewsProtection ?? latestStatus.newsProtection,
         };
         broadcast('sure_status');
+        return latestStatus;
+      }
+
+      const lastScanMs = latestStatus.lastScannedAt ? new Date(latestStatus.lastScannedAt).getTime() : 0;
+      const weekendIdleCached =
+        !options?.forceRefresh &&
+        isGoldMarketWeekendClosed(scanStartedMs) &&
+        quote.freshness !== 'LIVE' &&
+        latestStatus.marketState === 'UNAVAILABLE' &&
+        Number.isFinite(lastScanMs) &&
+        scanStartedMs - lastScanMs < WEEKEND_IDLE_RESCAN_MS;
+
+      if (weekendIdleCached) {
+        const nextWeekendIso = new Date(lastScanMs + WEEKEND_IDLE_RESCAN_MS).toISOString();
+        latestStatus = {
+          ...latestStatus,
+          scanning: false,
+          tradeLocked: false,
+          nextScanAt: nextWeekendIso,
+          monitoringMode: 'UNAVAILABLE',
+          latestPrice:
+            quote.freshness !== 'UNAVAILABLE' && quote.mid > 0
+              ? quote.mid
+              : latestStatus.latestPrice,
+          history: preHistory,
+          stats: computeSureHistoryStats(preHistory),
+        };
         return latestStatus;
       }
 
@@ -663,7 +695,8 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
         ? cooldownBlockedReason
         : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 82/100 SURE minimum)`}`;
 
-      if (marketState === 'UNAVAILABLE' && !activeAfter) {
+      const weekendClosedNow = isGoldMarketWeekendClosed(scanStartedMs) && quote.freshness !== 'LIVE';
+      if (marketState === 'UNAVAILABLE' && !activeAfter && !weekendClosedNow) {
         scheduleFastRecoveryScan(20_000);
       }
 
@@ -673,6 +706,8 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
         lastScannedAt: new Date(scanStartedMs).toISOString(),
         nextScanAt: activeAfter
           ? null
+          : weekendClosedNow
+          ? new Date(scanStartedMs + WEEKEND_IDLE_RESCAN_MS).toISOString()
           : marketState === 'UNAVAILABLE'
           ? new Date(Date.now() + 20_000).toISOString()
           : nextScanIso,
@@ -705,7 +740,8 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
     } catch (err) {
       const history = await listSureSignals().catch(() => []);
       const active = findActiveTrade(history);
-      if (!active) {
+      const weekendClosedNow = isGoldMarketWeekendClosed(scanStartedMs);
+      if (!active && !weekendClosedNow) {
         scheduleFastRecoveryScan(20_000);
       }
       latestStatus = {
@@ -713,7 +749,9 @@ export async function runSureSignalScan(): Promise<SureSignalScanStatus> {
         scanning: false,
         tradeLocked: Boolean(active),
         lastScannedAt: new Date(scanStartedMs).toISOString(),
-        nextScanAt: active ? null : new Date(Date.now() + 20_000).toISOString(),
+        nextScanAt: active
+          ? null
+          : new Date(Date.now() + (weekendClosedNow ? WEEKEND_IDLE_RESCAN_MS : 20_000)).toISOString(),
         monitoringMode: 'UNAVAILABLE',
         marketState: active
           ? active.direction === 'BUY'
