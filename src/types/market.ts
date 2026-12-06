@@ -79,8 +79,10 @@ export interface Candle {
   volume: number;
 }
 
+export type MarketAsset = 'XAUUSD' | 'BTCUSD';
+
 export interface MarketQuote {
-  symbol: 'XAU/USD';
+  symbol: 'XAU/USD' | 'BTC/USD';
   bid: number;
   ask: number;
   mid: number;

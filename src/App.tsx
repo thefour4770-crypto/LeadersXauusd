@@ -3,6 +3,8 @@ import {
   ArrowDown,
   ArrowUp,
   CandlestickChart,
+  Check,
+  ChevronDown,
   FileText,
   Newspaper,
   User,
@@ -11,6 +13,7 @@ import {
 import type {
   AnalysisReport,
   EconomicCalendarPayload,
+  MarketAsset,
   MarketQuote,
   NewsProtectionState,
   SureSignalEntry,
@@ -35,10 +38,17 @@ import {
   unlockAlertAudio,
 } from './utils/phoneNotifications.ts';
 import {
+  getBtcPersistedBannerSeenIds,
+  markBtcBannerSeenIds,
+  notifyBtcSureSignalOutcomeOnPhone,
+  notifyNewBtcSureSignalOnPhone,
+} from './utils/btcPhoneNotifications.ts';
+import {
   computeClientSureStats,
   mergeSureSignalHistories,
 } from './utils/historyMerge.ts';
 import { publishLiveQuote, useLiveQuoteState } from './contexts/LiveQuoteContext.tsx';
+import { publishBtcLiveQuote, useBtcLiveQuoteState } from './contexts/BtcLiveQuoteContext.tsx';
 import { NewsCalendarView } from './components/NewsCalendarView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
 import { SignalsView } from './components/SignalsView.tsx';
@@ -46,11 +56,51 @@ import { SmoothedPriceText } from './components/SmoothedPriceText.tsx';
 import { SureIconBadge } from './components/SureIconBadge.tsx';
 import { SureSignalsView } from './components/SureSignalsView.tsx';
 import { TradeView } from './components/TradeView.tsx';
+import { BtcSignalsView } from './components/btc/BtcSignalsView.tsx';
+import { BtcSmoothedPriceText } from './components/btc/BtcSmoothedPriceText.tsx';
+import { BtcSureSignalsView } from './components/btc/BtcSureSignalsView.tsx';
+import { BtcTradeView } from './components/btc/BtcTradeView.tsx';
 import { useOnlineStatus } from './hooks/usePWAInstall.ts';
 import { fetchWithTimeout, safeFixed, safeNumber } from './utils/format.ts';
 
+const ACTIVE_MARKET_STORAGE_KEY = 'leaders_active_market_v1';
 const LOCAL_SURE_HISTORY_KEY = 'leaders_sure_history_v1';
 const LOCAL_DELETED_ACTIVE_KEY = 'leaders_deleted_active_sure_ids_v1';
+const BTC_LOCAL_SURE_HISTORY_KEY = 'leaders_btc_sure_history_v1';
+const BTC_LOCAL_DELETED_ACTIVE_KEY = 'leaders_btc_deleted_active_sure_ids_v1';
+
+function readInitialActiveMarket(): MarketAsset {
+  if (typeof window === 'undefined') return 'XAUUSD';
+  const param = new URLSearchParams(window.location.search).get('market');
+  if (param === 'BTCUSD' || param === 'XAUUSD') {
+    return param;
+  }
+  try {
+    const stored = window.localStorage.getItem(ACTIVE_MARKET_STORAGE_KEY);
+    if (stored === 'BTCUSD' || stored === 'XAUUSD') {
+      return stored;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'XAUUSD';
+}
+
+function persistActiveMarket(market: MarketAsset): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_MARKET_STORAGE_KEY, market);
+  } catch {
+    // Ignore storage quota errors
+  }
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('market', market);
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // Ignore history API issues in restricted frames
+  }
+}
 
 function isValidLocalSureEntry(raw: unknown): raw is SureSignalEntry {
   if (!raw || typeof raw !== 'object') return false;
@@ -74,10 +124,10 @@ function isValidLocalSureEntry(raw: unknown): raw is SureSignalEntry {
   );
 }
 
-function readDeletedActiveSureIds(): Set<string> {
+function readDeletedActiveSureIdsByKey(storageKey: string): Set<string> {
   if (typeof window === 'undefined') return new Set();
   try {
-    const raw = window.localStorage.getItem(LOCAL_DELETED_ACTIVE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -88,11 +138,11 @@ function readDeletedActiveSureIds(): Set<string> {
   }
 }
 
-function persistDeletedActiveSureIds(ids: Set<string>): void {
+function persistDeletedActiveSureIdsByKey(storageKey: string, ids: Set<string>): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(
-      LOCAL_DELETED_ACTIVE_KEY,
+      storageKey,
       JSON.stringify(Array.from(ids).slice(-50))
     );
   } catch {
@@ -100,10 +150,10 @@ function persistDeletedActiveSureIds(ids: Set<string>): void {
   }
 }
 
-function readLocalSureHistory(): SureSignalEntry[] {
+function readLocalSureHistoryByKey(storageKey: string): SureSignalEntry[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(LOCAL_SURE_HISTORY_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -113,11 +163,11 @@ function readLocalSureHistory(): SureSignalEntry[] {
   }
 }
 
-function persistLocalSureHistory(entries: SureSignalEntry[]): void {
+function persistLocalSureHistoryByKey(storageKey: string, entries: SureSignalEntry[]): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(
-      LOCAL_SURE_HISTORY_KEY,
+      storageKey,
       JSON.stringify(entries.slice(0, 200))
     );
   } catch {
@@ -128,6 +178,7 @@ function persistLocalSureHistory(entries: SureSignalEntry[]): void {
 type BottomTab = 'TRADE' | 'NEWS' | 'SURE' | 'SIGNALS' | 'PROFILE';
 
 interface BannerNotification {
+  market: MarketAsset;
   kind: 'NEW' | 'TP_HIT' | 'SL_HIT' | 'AMBIGUOUS';
   entry: SureSignalEntry;
 }
@@ -165,7 +216,43 @@ const HeaderPriceStatus = memo(function HeaderPriceStatus() {
   );
 });
 
+const BtcHeaderPriceStatus = memo(function BtcHeaderPriceStatus() {
+  const { quote } = useBtcLiveQuoteState();
+  const validPrice =
+    quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
+
+  return (
+    <div className="flex items-center gap-2.5 text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
+      {quote && quote.freshness !== 'UNAVAILABLE' && validPrice != null ? (
+        <>
+          <BtcSmoothedPriceText
+            value={validPrice}
+            flashOnMove
+            className="font-semibold transition-colors duration-200"
+          />
+          <span className="text-zinc-600">·</span>
+          <span
+            className={`inline-flex items-center gap-1.5 font-semibold ${
+              quote.freshness === 'LIVE' ? 'text-emerald-400' : 'text-amber-400'
+            }`}
+          >
+            {quote.freshness === 'LIVE' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+            {quote.freshness}
+          </span>
+        </>
+      ) : (
+        <span className="text-red-400 font-semibold">DATA UNAVAILABLE</span>
+      )}
+    </div>
+  );
+});
+
 export default function App() {
+  const [activeMarket, setActiveMarket] = useState<MarketAsset>(() => readInitialActiveMarket());
+  const [marketMenuOpen, setMarketMenuOpen] = useState(false);
+
   const [activeTab, setActiveTab] = useState<BottomTab>(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
@@ -175,39 +262,96 @@ export default function App() {
     }
     return 'TRADE';
   });
+
+  // XAUUSD isolated state
   const [reports, setReports] = useState<AnalysisReport[]>([]);
   const [reportsLoading, setReportsLoading] = useState(true);
-
   const [sureStatus, setSureStatus] = useState<SureSignalScanStatus | null>(null);
   const [sureLoading, setSureLoading] = useState(true);
+  const [localSureHistory, setLocalSureHistory] = useState<SureSignalEntry[]>(() =>
+    readLocalSureHistoryByKey(LOCAL_SURE_HISTORY_KEY)
+  );
+  const [deletedActiveIds, setDeletedActiveIds] = useState<Set<string>>(() =>
+    readDeletedActiveSureIdsByKey(LOCAL_DELETED_ACTIVE_KEY)
+  );
+  const [serverSureHydrated, setServerSureHydrated] = useState(false);
+  const [unreadSureAlertXau, setUnreadSureAlertXau] = useState(false);
 
+  // BTCUSD isolated state
+  const [btcReports, setBtcReports] = useState<AnalysisReport[]>([]);
+  const [btcReportsLoading, setBtcReportsLoading] = useState(true);
+  const [btcSureStatus, setBtcSureStatus] = useState<SureSignalScanStatus | null>(null);
+  const [btcSureLoading, setBtcSureLoading] = useState(true);
+  const [btcLocalSureHistory, setBtcLocalSureHistory] = useState<SureSignalEntry[]>(() =>
+    readLocalSureHistoryByKey(BTC_LOCAL_SURE_HISTORY_KEY)
+  );
+  const [btcDeletedActiveIds, setBtcDeletedActiveIds] = useState<Set<string>>(() =>
+    readDeletedActiveSureIdsByKey(BTC_LOCAL_DELETED_ACTIVE_KEY)
+  );
+  const [btcServerSureHydrated, setBtcServerSureHydrated] = useState(false);
+  const [unreadSureAlertBtc, setUnreadSureAlertBtc] = useState(false);
+
+  // Shared USD News & App State
   const [newsCalendar, setNewsCalendar] = useState<EconomicCalendarPayload | null>(null);
   const [newsProtection, setNewsProtection] = useState<NewsProtectionState | null>(null);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsRefreshing, setNewsRefreshing] = useState(false);
   const [newsError, setNewsError] = useState<string | null>(null);
-  const [unreadSureAlert, setUnreadSureAlert] = useState(false);
   const [bannerAlert, setBannerAlert] = useState<BannerNotification | null>(null);
   const isOnline = useOnlineStatus();
 
-  const [localSureHistory, setLocalSureHistory] = useState<SureSignalEntry[]>(() =>
-    readLocalSureHistory()
-  );
-  const [deletedActiveIds, setDeletedActiveIds] = useState<Set<string>>(() =>
-    readDeletedActiveSureIds()
-  );
-  const [serverSureHydrated, setServerSureHydrated] = useState(false);
+  const marketMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeMarketRef = useRef<MarketAsset>(activeMarket);
+  activeMarketRef.current = activeMarket;
+  const activeTabRef = useRef<BottomTab>(activeTab);
+  activeTabRef.current = activeTab;
 
+  // XAUUSD poll/stream refs
   const pollStateRef = useRef<AdaptivePollState>(createAdaptivePollState());
   const latestQuoteRef = useRef<MarketQuote | null>(null);
   const latestQuoteErrorRef = useRef<string | null>(null);
   const quoteInFlightRef = useRef(false);
   const lastStreamAtRef = useRef(0);
-  const activeTabRef = useRef<BottomTab>(activeTab);
-  activeTabRef.current = activeTab;
   const sureStatusesRef = useRef<Map<string, SureSignalStatus>>(new Map());
   const sureBaselineHydratedRef = useRef(false);
   const restoredActiveIdsRef = useRef<Set<string>>(new Set());
+
+  // BTCUSD poll/stream refs
+  const btcPollStateRef = useRef<AdaptivePollState>(createAdaptivePollState());
+  const btcLatestQuoteRef = useRef<MarketQuote | null>(null);
+  const btcLatestQuoteErrorRef = useRef<string | null>(null);
+  const btcQuoteInFlightRef = useRef(false);
+  const btcLastStreamAtRef = useRef(0);
+  const btcSureStatusesRef = useRef<Map<string, SureSignalStatus>>(new Map());
+  const btcSureBaselineHydratedRef = useRef(false);
+  const btcRestoredActiveIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    persistActiveMarket(activeMarket);
+  }, [activeMarket]);
+
+  useEffect(() => {
+    if (!marketMenuOpen) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      const container = marketMenuContainerRef.current;
+      if (container && event.target instanceof Node && !container.contains(event.target)) {
+        setMarketMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMarketMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [marketMenuOpen]);
 
   const applyIncomingQuote = useCallback((nextQuote: MarketQuote | null, ok: boolean) => {
     if (nextQuote && nextQuote.freshness !== 'UNAVAILABLE' && nextQuote.mid > 0) {
@@ -226,6 +370,25 @@ export default function App() {
     }
     publishLiveQuote(latestQuoteRef.current, latestQuoteErrorRef.current);
     pollStateRef.current = evaluateAdaptivePollInterval(pollStateRef.current, null);
+  }, []);
+
+  const applyIncomingBtcQuote = useCallback((nextQuote: MarketQuote | null, ok: boolean) => {
+    if (nextQuote && nextQuote.freshness !== 'UNAVAILABLE' && nextQuote.mid > 0) {
+      btcLatestQuoteRef.current = nextQuote;
+      btcLatestQuoteErrorRef.current = null;
+      publishBtcLiveQuote(nextQuote, null);
+      btcPollStateRef.current = evaluateAdaptivePollInterval(btcPollStateRef.current, nextQuote);
+      return;
+    }
+
+    if (nextQuote) {
+      btcLatestQuoteRef.current = nextQuote;
+    }
+    if (!ok) {
+      btcLatestQuoteErrorRef.current = 'DATA UNAVAILABLE';
+    }
+    publishBtcLiveQuote(btcLatestQuoteRef.current, btcLatestQuoteErrorRef.current);
+    btcPollStateRef.current = evaluateAdaptivePollInterval(btcPollStateRef.current, null);
   }, []);
 
   const fetchQuote = useCallback(async (): Promise<number> => {
@@ -247,6 +410,25 @@ export default function App() {
     }
   }, [applyIncomingQuote]);
 
+  const fetchBtcQuote = useCallback(async (): Promise<number> => {
+    if (btcQuoteInFlightRef.current) {
+      return btcPollStateRef.current.currentIntervalMs;
+    }
+    btcQuoteInFlightRef.current = true;
+    try {
+      const res = await fetchWithTimeout('/api/btc/market/quote', { cache: 'no-store' }, 8_000);
+      const json = await res.json().catch(() => ({}));
+      const nextQuote: MarketQuote | null = json.quote ?? null;
+      applyIncomingBtcQuote(nextQuote, res.ok);
+      return btcPollStateRef.current.currentIntervalMs;
+    } catch {
+      applyIncomingBtcQuote(null, false);
+      return btcPollStateRef.current.currentIntervalMs;
+    } finally {
+      btcQuoteInFlightRef.current = false;
+    }
+  }, [applyIncomingBtcQuote]);
+
   const fetchReports = useCallback(async () => {
     try {
       const res = await fetchWithTimeout('/api/reports', { cache: 'no-store' }, 12_000);
@@ -256,9 +438,24 @@ export default function App() {
         setReports(json.reports);
       }
     } catch {
-      // Transient network errors (e.g. offline or server restart) should not crash UI
+      // Transient network errors should not crash UI
     } finally {
       setReportsLoading(false);
+    }
+  }, []);
+
+  const fetchBtcReports = useCallback(async () => {
+    try {
+      const res = await fetchWithTimeout('/api/btc/reports', { cache: 'no-store' }, 12_000);
+      if (!res.ok) return;
+      const json = await res.json().catch(() => null);
+      if (json && Array.isArray(json.reports)) {
+        setBtcReports(json.reports);
+      }
+    } catch {
+      // Transient network errors should not crash UI
+    } finally {
+      setBtcReportsLoading(false);
     }
   }, []);
 
@@ -325,14 +522,65 @@ export default function App() {
       }
 
       for (const evt of events) {
-        setBannerAlert({ kind: evt.kind, entry: evt.entry });
-        if (activeTabRef.current !== 'SURE') {
-          setUnreadSureAlert(true);
+        setBannerAlert({ market: 'XAUUSD', kind: evt.kind, entry: evt.entry });
+        if (activeTabRef.current !== 'SURE' || activeMarketRef.current !== 'XAUUSD') {
+          setUnreadSureAlertXau(true);
         }
         if (evt.kind === 'NEW') {
           void notifyNewSureSignalOnPhone(evt.entry);
         } else {
           void notifySureSignalOutcomeOnPhone(evt.entry);
+        }
+      }
+    },
+    []
+  );
+
+  const applyIncomingBtcSureStatus = useCallback(
+    (
+      nextStatus: SureSignalScanStatus | null,
+      options?: {
+        explicitNewSignal?: SureSignalEntry;
+        explicitClosedSignal?: SureSignalEntry;
+      }
+    ) => {
+      if (nextStatus) {
+        setBtcSureStatus(nextStatus);
+        setBtcServerSureHydrated(true);
+        setBtcSureLoading(false);
+        if (nextStatus.newsProtection) {
+          setNewsProtection(nextStatus.newsProtection);
+        }
+      }
+
+      const persistedSeen = getBtcPersistedBannerSeenIds();
+      const { events, nextStatuses, newlySeenKeys } = reconcileSureStatusTransitions({
+        nextStatus,
+        prevStatuses: btcSureStatusesRef.current,
+        hasHydratedBaseline: btcSureBaselineHydratedRef.current,
+        persistedSeenKeys: persistedSeen,
+        explicitNewSignal: options?.explicitNewSignal,
+        explicitClosedSignal: options?.explicitClosedSignal,
+      });
+
+      if (nextStatus) {
+        btcSureStatusesRef.current = nextStatuses;
+        btcSureBaselineHydratedRef.current = true;
+      }
+
+      if (newlySeenKeys.length > 0) {
+        markBtcBannerSeenIds(newlySeenKeys);
+      }
+
+      for (const evt of events) {
+        setBannerAlert({ market: 'BTCUSD', kind: evt.kind, entry: evt.entry });
+        if (activeTabRef.current !== 'SURE' || activeMarketRef.current !== 'BTCUSD') {
+          setUnreadSureAlertBtc(true);
+        }
+        if (evt.kind === 'NEW') {
+          void notifyNewBtcSureSignalOnPhone(evt.entry);
+        } else {
+          void notifyBtcSureSignalOutcomeOnPhone(evt.entry);
         }
       }
     },
@@ -354,16 +602,31 @@ export default function App() {
     }
   }, [applyIncomingSureStatus]);
 
+  const fetchBtcSureStatus = useCallback(async () => {
+    try {
+      const res = await fetchWithTimeout('/api/btc/sure-signals', { cache: 'no-store' }, 15_000);
+      if (!res.ok) return;
+      const json = await res.json().catch(() => null);
+      if (json?.sureStatus) {
+        applyIncomingBtcSureStatus(json.sureStatus as SureSignalScanStatus);
+      }
+    } catch {
+      // Ignore transient network errors; SSE / fallback poll retries automatically
+    } finally {
+      setBtcSureLoading(false);
+    }
+  }, [applyIncomingBtcSureStatus]);
+
   const handleDeleteSureSignal = useCallback(
     async (id: string) => {
       const nextDeleted = new Set(deletedActiveIds);
       nextDeleted.add(id);
       setDeletedActiveIds(nextDeleted);
-      persistDeletedActiveSureIds(nextDeleted);
+      persistDeletedActiveSureIdsByKey(LOCAL_DELETED_ACTIVE_KEY, nextDeleted);
 
       setLocalSureHistory((prev) => {
         const filtered = prev.filter((h) => !(h.id === id && h.status === 'ACTIVE'));
-        persistLocalSureHistory(filtered);
+        persistLocalSureHistoryByKey(LOCAL_SURE_HISTORY_KEY, filtered);
         return filtered;
       });
 
@@ -394,7 +657,46 @@ export default function App() {
     [applyIncomingSureStatus, deletedActiveIds]
   );
 
-  // Automatically unlock Web Audio on first tap/keypress when alerts are enabled in localStorage
+  const handleDeleteBtcSureSignal = useCallback(
+    async (id: string) => {
+      const nextDeleted = new Set(btcDeletedActiveIds);
+      nextDeleted.add(id);
+      setBtcDeletedActiveIds(nextDeleted);
+      persistDeletedActiveSureIdsByKey(BTC_LOCAL_DELETED_ACTIVE_KEY, nextDeleted);
+
+      setBtcLocalSureHistory((prev) => {
+        const filtered = prev.filter((h) => !(h.id === id && h.status === 'ACTIVE'));
+        persistLocalSureHistoryByKey(BTC_LOCAL_SURE_HISTORY_KEY, filtered);
+        return filtered;
+      });
+
+      try {
+        const res = await fetchWithTimeout(
+          `/api/btc/sure-signals/${encodeURIComponent(id)}`,
+          { method: 'DELETE' },
+          10_000
+        );
+        if (res.ok) {
+          const json = await res.json().catch(() => ({}));
+          if (json.sureStatus) {
+            applyIncomingBtcSureStatus(json.sureStatus as SureSignalScanStatus);
+          } else {
+            setBtcSureStatus((prev) =>
+              prev ? { ...prev, history: prev.history.filter((h) => h.id !== id) } : prev
+            );
+          }
+        } else if (res.status === 404) {
+          setBtcSureStatus((prev) =>
+            prev ? { ...prev, history: prev.history.filter((h) => h.id !== id) } : prev
+          );
+        }
+      } catch {
+        // Ignore transient network error while deleting BTC SURE signal
+      }
+    },
+    [applyIncomingBtcSureStatus, btcDeletedActiveIds]
+  );
+
   useEffect(() => {
     const handleFirstGesture = () => {
       if (isPhoneAlertsEnabled()) {
@@ -409,7 +711,6 @@ export default function App() {
     };
   }, []);
 
-  // Sync browser Web Push (VAPID) subscription on boot and whenever notification permission becomes granted
   useEffect(() => {
     void syncWebPushSubscriptionIfEnabled();
     return subscribeNotificationPermissionSync((perm) => {
@@ -419,12 +720,53 @@ export default function App() {
     });
   }, []);
 
+  // Hydrate both markets on mount and refresh inactive market status/reports every 60s
+  useEffect(() => {
+    void fetchReports();
+    void fetchBtcReports();
+    void fetchSureStatus();
+    void fetchBtcSureStatus();
+    void fetchNewsCalendar(false);
+    void fetchQuote();
+    void fetchBtcQuote();
+
+    const sureFallbackTimer = window.setInterval(() => {
+      if (!document.hidden) {
+        void fetchSureStatus();
+        void fetchBtcSureStatus();
+        void fetchNewsCalendar(false);
+      }
+    }, 60_000);
+
+    return () => {
+      window.clearInterval(sureFallbackTimer);
+    };
+  }, [
+    fetchReports,
+    fetchBtcReports,
+    fetchSureStatus,
+    fetchBtcSureStatus,
+    fetchNewsCalendar,
+    fetchQuote,
+    fetchBtcQuote,
+  ]);
+
+  // Dedicated real-time SSE + adaptive quote poll tied cleanly to activeMarket
   useEffect(() => {
     let cancelled = false;
     let timerId: number | null = null;
     let reconnectTimerId: number | null = null;
     let reconnectAttempts = 0;
     let eventSource: EventSource | null = null;
+
+    const isBtc = activeMarket === 'BTCUSD';
+    const streamUrl = isBtc ? '/api/btc/market/stream' : '/api/market/stream';
+    const pullQuote = isBtc ? fetchBtcQuote : fetchQuote;
+    const pullSure = isBtc ? fetchBtcSureStatus : fetchSureStatus;
+    const applyQuote = isBtc ? applyIncomingBtcQuote : applyIncomingQuote;
+    const applySure = isBtc ? applyIncomingBtcSureStatus : applyIncomingSureStatus;
+    const streamStampRef = isBtc ? btcLastStreamAtRef : lastStreamAtRef;
+    const activePollRef = isBtc ? btcPollStateRef : pollStateRef;
 
     const clearScheduled = () => {
       if (timerId !== null) {
@@ -452,11 +794,11 @@ export default function App() {
       closeStream();
       if (cancelled || document.hidden || typeof EventSource === 'undefined') return;
       try {
-        const es = new EventSource('/api/market/stream');
+        const es = new EventSource(streamUrl);
         es.onopen = () => {
           reconnectAttempts = 0;
           if (!cancelled) {
-            void fetchSureStatus();
+            void pullSure();
           }
         };
         es.onmessage = (event) => {
@@ -464,8 +806,8 @@ export default function App() {
           try {
             const payload = JSON.parse(event.data) as { quote?: MarketQuote };
             if (payload?.quote) {
-              lastStreamAtRef.current = Date.now();
-              applyIncomingQuote(payload.quote, payload.quote.freshness !== 'UNAVAILABLE');
+              streamStampRef.current = Date.now();
+              applyQuote(payload.quote, payload.quote.freshness !== 'UNAVAILABLE');
             }
           } catch {
             // Ignore malformed SSE tick frame
@@ -478,7 +820,7 @@ export default function App() {
               status?: SureSignalScanStatus;
               newSignal?: SureSignalEntry;
             };
-            applyIncomingSureStatus(payload.status ?? null, {
+            applySure(payload.status ?? null, {
               explicitNewSignal: payload.newSignal,
             });
           } catch {
@@ -492,7 +834,7 @@ export default function App() {
               status?: SureSignalScanStatus;
               closedSignal?: SureSignalEntry;
             };
-            applyIncomingSureStatus(payload.status ?? null, {
+            applySure(payload.status ?? null, {
               explicitClosedSignal: payload.closedSignal,
             });
           } catch {
@@ -506,7 +848,7 @@ export default function App() {
               status?: SureSignalScanStatus;
             };
             if (payload.status) {
-              applyIncomingSureStatus(payload.status);
+              applySure(payload.status);
             }
           } catch {
             // Ignore malformed sure_status frame
@@ -553,11 +895,11 @@ export default function App() {
       if (cancelled || document.hidden) return;
       timerId = window.setTimeout(async () => {
         if (cancelled) return;
-        const streamHealthy = Date.now() - lastStreamAtRef.current < 4_500;
+        const streamHealthy = Date.now() - streamStampRef.current < 4_500;
         const nextDelay =
           document.hidden || streamHealthy
-            ? pollStateRef.current.currentIntervalMs || STANDARD_POLL_INTERVAL_MS
-            : await fetchQuote();
+            ? activePollRef.current.currentIntervalMs || STANDARD_POLL_INTERVAL_MS
+            : await pullQuote();
         if (!cancelled) {
           scheduleNext(nextDelay);
         }
@@ -566,7 +908,7 @@ export default function App() {
 
     const startLiveSync = async () => {
       openStream();
-      const nextDelay = await fetchQuote();
+      const nextDelay = await pullQuote();
       if (!cancelled) {
         scheduleNext(nextDelay);
       }
@@ -580,40 +922,42 @@ export default function App() {
         reconnectAttempts = 0;
         void startLiveSync();
         void fetchSureStatus();
+        void fetchBtcSureStatus();
         void fetchNewsCalendar(false);
       }
     };
 
-    void fetchReports();
-    void fetchSureStatus();
-    void fetchNewsCalendar(false);
     void startLiveSync();
-    const sureFallbackTimer = window.setInterval(() => {
-      if (!document.hidden) {
-        void fetchSureStatus();
-        void fetchNewsCalendar(false);
-      }
-    }, 60_000);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       cancelled = true;
       clearScheduled();
       closeStream();
-      window.clearInterval(sureFallbackTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [
+    activeMarket,
     applyIncomingQuote,
+    applyIncomingBtcQuote,
     applyIncomingSureStatus,
+    applyIncomingBtcSureStatus,
     fetchNewsCalendar,
     fetchQuote,
-    fetchReports,
+    fetchBtcQuote,
     fetchSureStatus,
+    fetchBtcSureStatus,
   ]);
 
   const handleReportSaved = useCallback((report: AnalysisReport) => {
     setReports((prev) => {
+      if (prev.some((r) => r.id === report.id)) return prev;
+      return [report, ...prev];
+    });
+  }, []);
+
+  const handleBtcReportSaved = useCallback((report: AnalysisReport) => {
+    setBtcReports((prev) => {
       if (prev.some((r) => r.id === report.id)) return prev;
       return [report, ...prev];
     });
@@ -634,6 +978,21 @@ export default function App() {
     }
   }, []);
 
+  const handleDeleteBtcReport = useCallback(async (id: string) => {
+    try {
+      const res = await fetchWithTimeout(
+        `/api/btc/reports/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        10_000
+      );
+      if (res.ok || res.status === 404) {
+        setBtcReports((prev) => prev.filter((r) => r.id !== id));
+      }
+    } catch {
+      // Ignore transient network error while deleting BTC report
+    }
+  }, []);
+
   const handleGoToTrade = useCallback(() => {
     setActiveTab('TRADE');
   }, []);
@@ -642,6 +1001,21 @@ export default function App() {
     void fetchNewsCalendar(true);
   }, [fetchNewsCalendar]);
 
+  const handleSelectMarket = useCallback((nextMarket: MarketAsset) => {
+    setMarketMenuOpen(false);
+    setActiveMarket(nextMarket);
+    if (nextMarket === 'BTCUSD') {
+      void fetchBtcQuote();
+      void fetchBtcSureStatus();
+      void fetchBtcReports();
+    } else {
+      void fetchQuote();
+      void fetchSureStatus();
+      void fetchReports();
+    }
+  }, [fetchBtcQuote, fetchBtcSureStatus, fetchBtcReports, fetchQuote, fetchSureStatus, fetchReports]);
+
+  // Merged XAUUSD SURE history & status
   const effectiveSureHistory = useMemo(() => {
     const serverHistory = sureStatus?.history ?? [];
     return mergeSureSignalHistories(serverHistory, localSureHistory).filter(
@@ -695,14 +1069,74 @@ export default function App() {
     };
   }, [sureStatus, effectiveSureHistory, newsProtection]);
 
-  // Persist merged real SURE history to localStorage mirror
+  // Merged BTCUSD SURE history & status
+  const effectiveBtcSureHistory = useMemo(() => {
+    const serverHistory = btcSureStatus?.history ?? [];
+    return mergeSureSignalHistories(serverHistory, btcLocalSureHistory).filter(
+      (entry) => !(entry.status === 'ACTIVE' && btcDeletedActiveIds.has(entry.id))
+    );
+  }, [btcSureStatus?.history, btcLocalSureHistory, btcDeletedActiveIds]);
+
+  const effectiveBtcSureStatus = useMemo<SureSignalScanStatus | null>(() => {
+    if (!btcSureStatus) {
+      if (effectiveBtcSureHistory.length === 0) return null;
+      const activeFromBackup = effectiveBtcSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+      return {
+        scanning: false,
+        tradeLocked: Boolean(activeFromBackup),
+        lastScannedAt: null,
+        nextScanAt: null,
+        scanIntervalMs: 60_000,
+        monitoringMode: 'REALTIME_SPOT_BBO',
+        marketState: activeFromBackup
+          ? activeFromBackup.direction === 'BUY'
+            ? 'SURE_BUY'
+            : 'SURE_SELL'
+          : 'NO_SURE_SIGNAL',
+        latestPrice: null,
+        latestConfidencePct: activeFromBackup?.confidencePct ?? 0,
+        latestScore: activeFromBackup?.combinedScore ?? 0,
+        latestSetupScore: activeFromBackup?.setupScore ?? 0,
+        latestAdx: activeFromBackup?.adxValue ?? null,
+        reason: 'Restoring saved BTC SURE history & synchronizing live market telemetry...',
+        checks: [],
+        activeSignal: effectiveBtcSureHistory[0] ?? null,
+        history: effectiveBtcSureHistory,
+        stats: computeClientSureStats(effectiveBtcSureHistory),
+      };
+    }
+
+    const activeFromMerged = effectiveBtcSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+    const isNewsBlockedNow =
+      (newsProtection ?? btcSureStatus.newsProtection)?.blocked === true ||
+      btcSureStatus.marketState === 'NEWS_PAUSED';
+    const nextSpotlight = isNewsBlockedNow
+      ? null
+      : activeFromMerged ?? btcSureStatus.activeSignal ?? effectiveBtcSureHistory[0] ?? null;
+
+    return {
+      ...btcSureStatus,
+      tradeLocked: Boolean(activeFromMerged) || btcSureStatus.tradeLocked,
+      activeSignal: nextSpotlight,
+      history: effectiveBtcSureHistory,
+      stats: computeClientSureStats(effectiveBtcSureHistory),
+    };
+  }, [btcSureStatus, effectiveBtcSureHistory, newsProtection]);
+
+  // Persist merged real SURE histories to localStorage mirrors
   useEffect(() => {
     if (effectiveSureHistory.length > 0) {
-      persistLocalSureHistory(effectiveSureHistory);
+      persistLocalSureHistoryByKey(LOCAL_SURE_HISTORY_KEY, effectiveSureHistory);
     }
   }, [effectiveSureHistory]);
 
-  // Restore any orphaned ACTIVE signal from cloud/local backup after server restart
+  useEffect(() => {
+    if (effectiveBtcSureHistory.length > 0) {
+      persistLocalSureHistoryByKey(BTC_LOCAL_SURE_HISTORY_KEY, effectiveBtcSureHistory);
+    }
+  }, [effectiveBtcSureHistory]);
+
+  // Restore any orphaned ACTIVE signal for XAUUSD
   useEffect(() => {
     if (!serverSureHydrated) return;
     const serverHistory = sureStatus?.history ?? [];
@@ -744,12 +1178,59 @@ export default function App() {
     applyIncomingSureStatus,
   ]);
 
+  // Restore any orphaned ACTIVE signal for BTCUSD
+  useEffect(() => {
+    if (!btcServerSureHydrated) return;
+    const serverHistory = btcSureStatus?.history ?? [];
+    const serverIds = new Set(serverHistory.map((h) => h.id));
+    const orphanActive = effectiveBtcSureHistory.find(
+      (entry) =>
+        entry.status === 'ACTIVE' &&
+        !serverIds.has(entry.id) &&
+        !btcDeletedActiveIds.has(entry.id) &&
+        !btcRestoredActiveIdsRef.current.has(entry.id)
+    );
+    if (!orphanActive) return;
+
+    btcRestoredActiveIdsRef.current.add(orphanActive.id);
+    void fetchWithTimeout(
+      '/api/btc/sure-signals/sync-active',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry: orphanActive }),
+      },
+      12_000
+    )
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        if (json?.sureStatus) {
+          applyIncomingBtcSureStatus(json.sureStatus as SureSignalScanStatus);
+        }
+      })
+      .catch(() => {
+        btcRestoredActiveIdsRef.current.delete(orphanActive.id);
+      });
+  }, [
+    btcServerSureHydrated,
+    btcSureStatus?.history,
+    effectiveBtcSureHistory,
+    btcDeletedActiveIds,
+    applyIncomingBtcSureStatus,
+  ]);
+
+  const currentEffectiveSureStatus =
+    activeMarket === 'BTCUSD' ? effectiveBtcSureStatus : effectiveSureStatus;
+  const currentReportsCount = activeMarket === 'BTCUSD' ? btcReports.length : reports.length;
+  const currentUnreadSureAlert = activeMarket === 'BTCUSD' ? unreadSureAlertBtc : unreadSureAlertXau;
+
   const effectiveNewsProtection =
-    newsProtection ?? effectiveSureStatus?.newsProtection ?? newsCalendar?.protection ?? null;
+    newsProtection ?? currentEffectiveSureStatus?.newsProtection ?? newsCalendar?.protection ?? null;
   const isNewsPaused =
-    effectiveNewsProtection?.blocked === true || effectiveSureStatus?.marketState === 'NEWS_PAUSED';
-  const activeTradeLocked = (effectiveSureStatus?.tradeLocked ?? false) && !isNewsPaused;
-  const navSureMarketState = effectiveSureStatus?.marketState;
+    effectiveNewsProtection?.blocked === true || currentEffectiveSureStatus?.marketState === 'NEWS_PAUSED';
+  const activeTradeLocked = (currentEffectiveSureStatus?.tradeLocked ?? false) && !isNewsPaused;
+  const navSureMarketState = currentEffectiveSureStatus?.marketState;
 
   return (
     <div
@@ -757,22 +1238,126 @@ export default function App() {
         activeTab === 'PROFILE' ? 'bg-[#F5EEDB] text-[#09090B]' : 'bg-[#09090B] text-[#F4F4F5]'
       }`}
     >
-      {/* Compact Sticky Top Bar (52px) — opaque surface to eliminate mobile backdrop-blur scroll lag */}
+      {/* Compact Sticky Top Bar (52px) */}
       <header className="sticky top-0 z-30 h-[52px] bg-[#09090B]/[0.98] border-b border-[#D4AF37]/30">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <img
-              src="/assets/aistudio/images_0b890af9.png"
-              alt="LEADERS XAUUSD"
-              className="w-7 h-7 rounded-full object-cover shrink-0"
-            />
-            <div className="font-display font-bold tracking-tight text-base sm:text-lg">
-              <span className="text-zinc-100">LEADERS</span>{' '}
-              <span className="text-[#D4AF37]">XAUUSD</span>
-            </div>
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div ref={marketMenuContainerRef} className="relative flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={() => setMarketMenuOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={marketMenuOpen}
+              aria-label={`Switch market asset (current: LEADERS ${activeMarket})`}
+              className="min-h-[44px] pr-2 -ml-1 pl-1 rounded-xl flex items-center gap-2 whitespace-nowrap hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <span
+                className={`w-7 h-7 rounded-full bg-black overflow-hidden flex items-center justify-center shrink-0 ${
+                  activeMarket === 'BTCUSD' ? '' : 'border border-[#D4AF37]/45'
+                }`}
+              >
+                <img
+                  src={
+                    activeMarket === 'BTCUSD'
+                      ? '/assets/btc-symbol-only.png'
+                      : '/assets/aistudio/IMG_20261206_205322_bcaa87c1.png'
+                  }
+                  alt={`LEADERS ${activeMarket}`}
+                  className={
+                    activeMarket === 'BTCUSD'
+                      ? 'w-full h-full object-contain'
+                      : 'w-full h-full object-contain scale-110'
+                  }
+                />
+              </span>
+              <span className="font-display font-bold tracking-tight text-base sm:text-lg">
+                <span className="text-zinc-100">LEADERS</span>{' '}
+                <span className="text-[#D4AF37]">{activeMarket}</span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-[#D4AF37] transition-transform duration-150 shrink-0 ${
+                  marketMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {marketMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Select Market"
+                className="absolute left-0 top-[50px] z-50 w-68 rounded-2xl border border-[#D4AF37]/45 bg-[#121318] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.85)] p-1.5 space-y-1"
+              >
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={activeMarket === 'XAUUSD'}
+                  onClick={() => handleSelectMarket('XAUUSD')}
+                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                    activeMarket === 'XAUUSD'
+                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/45'
+                      : 'border border-transparent hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-full bg-black border border-[#D4AF37]/45 overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src="/assets/aistudio/IMG_20261206_205322_bcaa87c1.png"
+                        alt="XAUUSD"
+                        className="w-full h-full object-contain scale-110"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-display font-bold tracking-tight">
+                        <span className="text-zinc-100">LEADERS</span>{' '}
+                        <span className="text-[#F5D061]">XAUUSD</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-400">
+                        Spot Gold · XAU/USD
+                      </div>
+                    </div>
+                  </div>
+                  {activeMarket === 'XAUUSD' && (
+                    <Check className="w-4 h-4 text-[#F5D061] shrink-0" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={activeMarket === 'BTCUSD'}
+                  onClick={() => handleSelectMarket('BTCUSD')}
+                  className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                    activeMarket === 'BTCUSD'
+                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/45'
+                      : 'border border-transparent hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-full bg-black overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src="/assets/btc-symbol-only.png"
+                        alt="BTCUSD"
+                        className="w-full h-full object-contain"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-display font-bold tracking-tight">
+                        <span className="text-zinc-100">LEADERS</span>{' '}
+                        <span className="text-[#F5D061]">BTCUSD</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-400">
+                        Spot Bitcoin · BTC/USD · 24/7
+                      </div>
+                    </div>
+                  </div>
+                  {activeMarket === 'BTCUSD' && (
+                    <Check className="w-4 h-4 text-[#F5D061] shrink-0" />
+                  )}
+                </button>
+              </div>
+            )}
           </div>
 
-          <HeaderPriceStatus />
+          {activeMarket === 'BTCUSD' ? <BtcHeaderPriceStatus /> : <HeaderPriceStatus />}
         </div>
       </header>
 
@@ -783,7 +1368,7 @@ export default function App() {
         </div>
       )}
 
-      {/* In-App Alert Banner when a SURE signal or TP/SL outcome triggers (directional NEW banners suppressed during news pause) */}
+      {/* In-App Alert Banner when a SURE signal or TP/SL outcome triggers */}
       {bannerAlert && !(isNewsPaused && bannerAlert.kind === 'NEW') && (
         <div className="sticky top-[52px] z-20 px-3 sm:px-6 pt-2">
           <div
@@ -802,6 +1387,9 @@ export default function App() {
               ) : (
                 <ArrowDown className="w-4 h-4 text-red-400 shrink-0" />
               )}
+              <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold text-[#F5D061]">
+                {bannerAlert.market === 'BTCUSD' ? 'BTC/USD' : 'XAU/USD'}
+              </span>
               {bannerAlert.kind === 'NEW' ? (
                 <>
                   <span className="font-bold">SURE {bannerAlert.entry.direction}</span>
@@ -833,11 +1421,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  const targetMarket = bannerAlert.market;
+                  setActiveMarket(targetMarket);
                   setActiveTab('SURE');
-                  setUnreadSureAlert(false);
+                  if (targetMarket === 'BTCUSD') {
+                    setUnreadSureAlertBtc(false);
+                  } else {
+                    setUnreadSureAlertXau(false);
+                  }
                   setBannerAlert(null);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#09090B] text-[11px] font-semibold"
+                className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#09090B] text-[11px] font-semibold cursor-pointer"
               >
                 Open SURE
               </button>
@@ -862,18 +1456,34 @@ export default function App() {
             : 'flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-20'
         }
       >
-        <div className={activeTab === 'TRADE' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'TRADE'}>
-          <TradeView
-            isActive={activeTab === 'TRADE'}
-            reports={reports}
-            reportsLoading={reportsLoading}
-            newsProtection={effectiveNewsProtection}
-            onRefreshQuote={fetchQuote}
-            onReportSaved={handleReportSaved}
-            onDeleteReport={handleDeleteReport}
-            onNewsProtectionSync={setNewsProtection}
-          />
-        </div>
+        {activeMarket === 'XAUUSD' ? (
+          <div className={activeTab === 'TRADE' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'TRADE'}>
+            <TradeView
+              isActive={activeTab === 'TRADE' && activeMarket === 'XAUUSD'}
+              reports={reports}
+              reportsLoading={reportsLoading}
+              newsProtection={effectiveNewsProtection}
+              onRefreshQuote={fetchQuote}
+              onReportSaved={handleReportSaved}
+              onDeleteReport={handleDeleteReport}
+              onNewsProtectionSync={setNewsProtection}
+            />
+          </div>
+        ) : (
+          <div className={activeTab === 'TRADE' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'TRADE'}>
+            <BtcTradeView
+              isActive={activeTab === 'TRADE' && activeMarket === 'BTCUSD'}
+              reports={btcReports}
+              reportsLoading={btcReportsLoading}
+              newsProtection={effectiveNewsProtection}
+              onRefreshQuote={fetchBtcQuote}
+              onReportSaved={handleBtcReportSaved}
+              onDeleteReport={handleDeleteBtcReport}
+              onNewsProtectionSync={setNewsProtection}
+            />
+          </div>
+        )}
+
         {activeTab === 'NEWS' ? (
           <NewsCalendarView
             calendar={newsCalendar}
@@ -883,20 +1493,39 @@ export default function App() {
             onRefresh={handleManualNewsRefresh}
           />
         ) : activeTab === 'SURE' ? (
-          <SureSignalsView
-            sureStatus={effectiveSureStatus}
-            newsProtection={effectiveNewsProtection}
-            loading={sureLoading}
-            onDeleteHistoryItem={handleDeleteSureSignal}
-          />
+          activeMarket === 'BTCUSD' ? (
+            <BtcSureSignalsView
+              sureStatus={effectiveBtcSureStatus}
+              newsProtection={effectiveNewsProtection}
+              loading={btcSureLoading}
+              onDeleteHistoryItem={handleDeleteBtcSureSignal}
+            />
+          ) : (
+            <SureSignalsView
+              sureStatus={effectiveSureStatus}
+              newsProtection={effectiveNewsProtection}
+              loading={sureLoading}
+              onDeleteHistoryItem={handleDeleteSureSignal}
+            />
+          )
         ) : activeTab === 'SIGNALS' ? (
-          <SignalsView
-            reports={reports}
-            newsProtection={effectiveNewsProtection}
-            loading={reportsLoading}
-            onDeleteReport={handleDeleteReport}
-            onGoToTrade={handleGoToTrade}
-          />
+          activeMarket === 'BTCUSD' ? (
+            <BtcSignalsView
+              reports={btcReports}
+              newsProtection={effectiveNewsProtection}
+              loading={btcReportsLoading}
+              onDeleteReport={handleDeleteBtcReport}
+              onGoToTrade={handleGoToTrade}
+            />
+          ) : (
+            <SignalsView
+              reports={reports}
+              newsProtection={effectiveNewsProtection}
+              loading={reportsLoading}
+              onDeleteReport={handleDeleteReport}
+              onGoToTrade={handleGoToTrade}
+            />
+          )
         ) : activeTab === 'PROFILE' ? (
           <ProfileView />
         ) : null}
@@ -949,8 +1578,13 @@ export default function App() {
               type="button"
               onClick={() => {
                 setActiveTab('SURE');
-                setUnreadSureAlert(false);
-                void fetchSureStatus();
+                if (activeMarket === 'BTCUSD') {
+                  setUnreadSureAlertBtc(false);
+                  void fetchBtcSureStatus();
+                } else {
+                  setUnreadSureAlertXau(false);
+                  void fetchSureStatus();
+                }
               }}
               aria-label="Sure Signal Auto Scanner"
               className={`relative w-full h-[46px] px-1.5 rounded-xl border flex flex-col items-center justify-center gap-[3px] transition-all cursor-pointer overflow-hidden ${
@@ -978,7 +1612,7 @@ export default function App() {
                     : 'border-white/[0.06]'
                 }`}
               />
-              {unreadSureAlert && !isNewsPaused && (
+              {currentUnreadSureAlert && !isNewsPaused && (
                 <span className="absolute top-1 right-1.5 z-10 w-2 h-2 rounded-full bg-[#F5D061] ring-2 ring-[#09090B] animate-pulse" />
               )}
               <SureIconBadge
@@ -1028,7 +1662,7 @@ export default function App() {
           >
             <FileText className="w-[18px] h-[18px]" />
             <span className="text-[10px] sm:text-[11px] font-display font-semibold tracking-wide whitespace-nowrap">
-              Signal{reports.length > 0 ? ` (${reports.length})` : ''}
+              Signal{currentReportsCount > 0 ? ` (${currentReportsCount})` : ''}
             </span>
           </button>
 

@@ -32,6 +32,32 @@ import {
   sendTestPushToSubscription,
   upsertPushSubscription,
 } from './server/webPushStore.ts';
+import {
+  BtcDataUnavailableError,
+  BtcNewsBlockedError,
+  normalizeQuoteForNewsStability,
+  runFullBtcAnalysis,
+} from './server/btcAnalyzer.ts';
+import {
+  fetchBtcCandles,
+  fetchLiveBtcUsdQuote,
+  subscribeBtcLiveQuotes,
+} from './server/btcMarketData.ts';
+import {
+  deleteBtcReportById,
+  getBtcReportById,
+  listBtcReports,
+} from './server/btcReportsStore.ts';
+import {
+  getBtcSureSignalStatus,
+  handleBtcSureSignalDeleted,
+  isBtcSureStatusStaleForMinute,
+  restoreActiveBtcSureSignal,
+  runBtcSureSignalScan,
+  startBtcSureSignalBackgroundScanner,
+  subscribeBtcSureSignalUpdates,
+} from './server/btcSureScanner.ts';
+import { deleteBtcSureSignalById } from './server/btcSureSignalsStore.ts';
 
 interface CachedJpgExport {
   buffer: Buffer;
@@ -99,7 +125,7 @@ async function startServer() {
   });
 
   app.use('/api', (req, res, next) => {
-    if (req.path !== '/market/stream') {
+    if (req.path !== '/market/stream' && req.path !== '/btc/market/stream') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
@@ -110,7 +136,7 @@ async function startServer() {
   app.get(['/api/health', '/healthz'], (_req, res) => {
     res.status(200).json({
       ok: true,
-      service: 'LEADERS XAUUSD',
+      service: 'LEADERS XAUBTC',
       uptimeSec: Math.round(process.uptime()),
       time: new Date().toISOString(),
     });
@@ -515,6 +541,279 @@ async function startServer() {
     res.send(entry.buffer);
   });
 
+  // =========================================================================
+  // LEADERS BTCUSD — Isolated Spot BTC/USD Market, Analysis & SURE Routes
+  // =========================================================================
+  app.get('/api/btc/market/quote', async (_req, res) => {
+    try {
+      const quote = await fetchLiveBtcUsdQuote();
+      if (quote.freshness === 'UNAVAILABLE') {
+        res.status(503).json({ status: 'DATA UNAVAILABLE', quote });
+        return;
+      }
+      res.json({ status: quote.freshness, quote });
+    } catch (err) {
+      res.status(503).json({
+        status: 'DATA UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'Unable to fetch BTC/USD quote',
+      });
+    }
+  });
+
+  app.get('/api/btc/market/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sendQuote = (quote: Awaited<ReturnType<typeof fetchLiveBtcUsdQuote>>) => {
+      if (res.writableEnded) return;
+      res.write(`data: ${JSON.stringify({ status: quote.freshness, quote })}\n\n`);
+    };
+
+    const unsubscribe = subscribeBtcLiveQuotes(sendQuote);
+    const unsubscribeSure = subscribeBtcSureSignalUpdates((evt) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt)}\n\n`);
+    });
+    const unsubscribeNews = subscribeNewsStatusUpdates((evt) => {
+      if (res.writableEnded) return;
+      res.write(`event: news_status\ndata: ${JSON.stringify(evt)}\n\n`);
+    });
+
+    void fetchLiveBtcUsdQuote().then((q) => {
+      if (q.freshness !== 'UNAVAILABLE') {
+        sendQuote(q);
+      }
+      return evaluateCurrentNewsProtection({ quote: normalizeQuoteForNewsStability(q) });
+    })
+      .then((protection) => {
+        if (!res.writableEnded) {
+          res.write(`event: news_status\ndata: ${JSON.stringify({ type: 'news_status', protection })}\n\n`);
+        }
+      })
+      .catch(() => {
+        // Initial stream bootstrap errors are non-fatal
+      });
+
+    const keepAlive = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': ping\n\n');
+      }
+    }, 15_000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      unsubscribe();
+      unsubscribeSure();
+      unsubscribeNews();
+      if (!res.writableEnded) {
+        res.end();
+      }
+    });
+  });
+
+  app.get('/api/btc/market/sentiment', async (_req, res) => {
+    try {
+      const dataset = await fetchBtcCandles('1H');
+      const sentiment = computeHourlySentiment24h(
+        dataset.candles,
+        dataset.latestTimestamp,
+        dataset.freshness,
+        dataset.candleSource
+      );
+      res.json({ status: dataset.freshness, sentiment });
+    } catch (err) {
+      res.status(503).json({
+        status: 'DATA UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'Unable to compute 24h BTC/USD sentiment',
+      });
+    }
+  });
+
+  app.get('/api/btc/market/candles', async (req, res) => {
+    const tf = String(req.query.timeframe ?? '15m') as Timeframe;
+    if (!ALL_TIMEFRAMES.includes(tf)) {
+      res.status(400).json({ status: 'INVALID TIMEFRAME', error: `Unsupported timeframe: ${tf}` });
+      return;
+    }
+
+    try {
+      const dataset = await fetchBtcCandles(tf);
+      const levels = computeSupportResistance(dataset.candles);
+      res.json({
+        status: dataset.freshness,
+        dataset,
+        supportLevels: levels.supportLevels,
+        resistanceLevels: levels.resistanceLevels,
+      });
+    } catch (err) {
+      res.status(503).json({
+        status: 'DATA UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'Unable to fetch BTC/USD candle data',
+      });
+    }
+  });
+
+  app.post('/api/btc/market/overlays', async (req, res) => {
+    const tf = String(req.body?.timeframe ?? '15m') as Timeframe;
+    const indicators = sanitizeIndicatorsInput(req.body?.indicators);
+
+    if (!ALL_TIMEFRAMES.includes(tf)) {
+      res.status(400).json({ error: `Unsupported timeframe: ${tf}` });
+      return;
+    }
+
+    try {
+      const dataset = await fetchBtcCandles(tf);
+      const overlays = computeChartOverlays(dataset.candles, indicators);
+      res.json({ overlays });
+    } catch (err) {
+      res.status(503).json({
+        status: 'DATA UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'Failed to compute BTC/USD chart overlays',
+      });
+    }
+  });
+
+  app.post('/api/btc/analyze', async (req, res) => {
+    const rawTimeframes = Array.isArray(req.body?.timeframes) ? req.body.timeframes : [];
+    const indicators = sanitizeIndicatorsInput(req.body?.indicators);
+
+    const validTimeframes = rawTimeframes.filter(
+      (t: unknown): t is Timeframe => typeof t === 'string' && ALL_TIMEFRAMES.includes(t as Timeframe)
+    );
+    if (validTimeframes.length === 0) {
+      res.status(400).json({ error: 'Select at least one valid timeframe before running BTC/USD analysis.' });
+      return;
+    }
+    if (indicators.filter((i) => i.enabled).length === 0) {
+      res.status(400).json({ error: 'Enable at least one valid technical indicator before running BTC/USD analysis.' });
+      return;
+    }
+
+    try {
+      const report = await runFullBtcAnalysis(validTimeframes, indicators);
+      res.json({ status: 'OK', report });
+    } catch (err) {
+      if (err instanceof BtcNewsBlockedError) {
+        res.status(423).json({
+          status: err.protection.safeFallbackActive ? 'NEWS DATA UNVERIFIED' : 'HIGH IMPACT NEWS',
+          error: err.message,
+          newsProtection: err.protection,
+        });
+        return;
+      }
+      if (err instanceof BtcDataUnavailableError) {
+        res.status(503).json({ status: 'DATA UNAVAILABLE', error: err.message });
+        return;
+      }
+      res.status(500).json({
+        status: 'ANALYSIS ERROR',
+        error: err instanceof Error ? err.message : 'BTC/USD analysis calculation failed',
+      });
+    }
+  });
+
+  app.get('/api/btc/reports', async (_req, res) => {
+    try {
+      const reports = await listBtcReports();
+      res.json({ reports });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load BTC/USD reports' });
+    }
+  });
+
+  app.get('/api/btc/reports/:id', async (req, res) => {
+    if (!VALID_ID_REGEX.test(req.params.id)) {
+      res.status(400).json({ error: 'Invalid report identifier' });
+      return;
+    }
+    try {
+      const report = await getBtcReportById(req.params.id);
+      if (!report) {
+        res.status(404).json({ error: 'Report not found' });
+        return;
+      }
+      res.json({ report });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load BTC/USD report' });
+    }
+  });
+
+  app.delete('/api/btc/reports/:id', async (req, res) => {
+    if (!VALID_ID_REGEX.test(req.params.id)) {
+      res.status(400).json({ error: 'Invalid report identifier' });
+      return;
+    }
+    try {
+      const deleted = await deleteBtcReportById(req.params.id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Report not found' });
+        return;
+      }
+      res.json({ deleted: true, id: req.params.id });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to delete BTC/USD report' });
+    }
+  });
+
+  app.get('/api/btc/sure-signals', async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      let status = await getBtcSureSignalStatus();
+      if (!status.tradeLocked && (forceRefresh || isBtcSureStatusStaleForMinute(status))) {
+        status = await runBtcSureSignalScan({ forceRefresh });
+      }
+      res.json({ status: 'OK', sureStatus: status });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to fetch BTC/USD sure signal status',
+      });
+    }
+  });
+
+  app.post('/api/btc/sure-signals/sync-active', async (req, res) => {
+    try {
+      const entry = req.body?.entry;
+      const sureStatus = await restoreActiveBtcSureSignal(entry);
+      res.json({ status: 'OK', sureStatus });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to restore active BTC/USD sure signal',
+      });
+    }
+  });
+
+  app.delete('/api/btc/sure-signals/:id', async (req, res) => {
+    if (!VALID_ID_REGEX.test(req.params.id)) {
+      res.status(400).json({ error: 'Invalid BTC sure signal identifier' });
+      return;
+    }
+    try {
+      const existing = await getBtcSureSignalStatus();
+      const target = existing.history.find((item) => item.id === req.params.id);
+      if (!target) {
+        res.status(404).json({ error: 'BTC sure signal not found' });
+        return;
+      }
+      if (target.status !== 'ACTIVE') {
+        res.status(400).json({ error: 'Completed SURE signal history records are immutable and cannot be deleted.' });
+        return;
+      }
+      const deleted = await deleteBtcSureSignalById(req.params.id);
+      if (!deleted) {
+        res.status(404).json({ error: 'BTC sure signal not found' });
+        return;
+      }
+      const status = await handleBtcSureSignalDeleted(req.params.id);
+      res.json({ deleted: true, id: req.params.id, sureStatus: status });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to delete BTC sure signal' });
+    }
+  });
+
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ status: 'NOT FOUND', error: 'API endpoint not found.' });
   });
@@ -637,8 +936,10 @@ async function startServer() {
     );
     startNewsBackgroundMonitor(() => {
       void runSureSignalScan().catch(() => {});
+      void runBtcSureSignalScan().catch(() => {});
     });
     startSureSignalBackgroundScanner();
+    startBtcSureSignalBackgroundScanner();
   });
 
   // Align timeouts cleanly with Render/Cloudflare reverse proxies (>60s) to avoid intermittent 502/503 resets

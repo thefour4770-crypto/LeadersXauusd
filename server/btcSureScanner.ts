@@ -1,0 +1,916 @@
+import crypto from 'node:crypto';
+import {
+  AUTO_PERFECT_TIMEFRAMES,
+  createAutoPerfectIndicators,
+} from '../src/constants/indicators.ts';
+import type {
+  Candle,
+  MarketQuote,
+  SureSignalCheckItem,
+  SureSignalEntry,
+  SureSignalScanStatus,
+  SureSignalStatus,
+} from '../src/types/market.ts';
+import { fetchBtcStrategyDatasets, normalizeQuoteForNewsStability } from './btcAnalyzer.ts';
+import {
+  fetchBtcCandles,
+  fetchLiveBtcUsdQuote,
+  getRecordedBtcSpot1mCandlesSince,
+  subscribeBtcLiveQuotes,
+} from './btcMarketData.ts';
+import { evaluateCurrentNewsProtection } from './newsCalendar.ts';
+import {
+  evaluateBtcCandleOutcome,
+  evaluateBtcStrictMultiTimeframeStrategy,
+  evaluateBtcTickOutcome,
+} from './btcStrategyEngine.ts';
+import {
+  computeBtcSureHistoryStats,
+  listBtcSureSignals,
+  saveBtcSureSignal,
+  updateBtcSureSignal,
+} from './btcSureSignalsStore.ts';
+import { sendBtcSureOutcomeWebPush, sendBtcSureSignalWebPush } from './btcWebPushStore.ts';
+
+export const BTC_SURE_SCAN_INTERVAL_MS = 60_000;
+const SCAN_SECOND_OFFSET_MS = 3_000;
+const POST_TP_COOLDOWN_MS = 5 * 60_000;
+const POST_SL_SAME_DIR_COOLDOWN_MS = 30 * 60_000;
+const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000;
+const CONSECUTIVE_SL_COOLDOWN_MS = 60 * 60_000;
+
+export function getNextBtcUtcMinuteScanMs(nowMs = Date.now()): number {
+  const minuteFloor = Math.floor(nowMs / BTC_SURE_SCAN_INTERVAL_MS) * BTC_SURE_SCAN_INTERVAL_MS;
+  const candidate = minuteFloor + SCAN_SECOND_OFFSET_MS;
+  return candidate > nowMs + 1_000 ? candidate : candidate + BTC_SURE_SCAN_INTERVAL_MS;
+}
+
+export function isBtcSureStatusStaleForMinute(
+  status: Pick<SureSignalScanStatus, 'tradeLocked' | 'lastScannedAt'>,
+  nowMs = Date.now()
+): boolean {
+  if (status.tradeLocked) return false;
+  if (!status.lastScannedAt) return true;
+  const lastMs = new Date(status.lastScannedAt).getTime();
+  if (!Number.isFinite(lastMs)) return true;
+  if (nowMs - lastMs >= 65_000) return true;
+  const lastMinute = Math.floor(lastMs / BTC_SURE_SCAN_INTERVAL_MS);
+  const nowMinute = Math.floor(nowMs / BTC_SURE_SCAN_INTERVAL_MS);
+  const msIntoMinute = nowMs - nowMinute * BTC_SURE_SCAN_INTERVAL_MS;
+  return nowMinute > lastMinute && msIntoMinute >= SCAN_SECOND_OFFSET_MS;
+}
+
+type BtcSureSignalListener = (event: {
+  type: 'sure_signal' | 'sure_status' | 'sure_outcome';
+  status: SureSignalScanStatus;
+  newSignal?: SureSignalEntry;
+  closedSignal?: SureSignalEntry;
+}) => void;
+
+const listeners = new Set<BtcSureSignalListener>();
+let scannerTimer: NodeJS.Timeout | null = null;
+let unavailableRetryTimer: NodeJS.Timeout | null = null;
+let quoteUnsubscribe: (() => void) | null = null;
+let inFlightScan: Promise<SureSignalScanStatus> | null = null;
+let outcomeCheckPromise: Promise<boolean> | null = null;
+let pendingOutcomeCheck: { price: number; nowMs: number } | null = null;
+
+function scheduleFastRecoveryScan(delayMs = 20_000): void {
+  if (unavailableRetryTimer !== null) return;
+  unavailableRetryTimer = setTimeout(() => {
+    unavailableRetryTimer = null;
+    void runBtcSureSignalScan();
+  }, delayMs);
+  unavailableRetryTimer.unref?.();
+}
+
+let latestStatus: SureSignalScanStatus = {
+  scanning: false,
+  tradeLocked: false,
+  lastScannedAt: null,
+  nextScanAt: null,
+  scanIntervalMs: BTC_SURE_SCAN_INTERVAL_MS,
+  monitoringMode: 'REALTIME_SPOT_BBO',
+  marketState: 'NO_SURE_SIGNAL',
+  latestPrice: null,
+  latestConfidencePct: 0,
+  latestScore: 0,
+  latestSetupScore: 0,
+  latestAdx: null,
+  reason: 'SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP',
+  checks: [],
+  activeSignal: null,
+  history: [],
+  stats: {
+    totalSignals: 0,
+    tpHits: 0,
+    slHits: 0,
+    ambiguousOutcomes: 0,
+    activeSignals: 0,
+    winRatePct: null,
+    avgRiskReward: null,
+    avgDurationMs: null,
+    netPnlPoints: 0,
+  },
+};
+
+export function subscribeBtcSureSignalUpdates(listener: BtcSureSignalListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function broadcast(
+  type: 'sure_signal' | 'sure_status' | 'sure_outcome',
+  payload?: { newSignal?: SureSignalEntry; closedSignal?: SureSignalEntry }
+): void {
+  for (const listener of listeners) {
+    try {
+      listener({
+        type,
+        status: latestStatus,
+        newSignal: payload?.newSignal,
+        closedSignal: payload?.closedSignal,
+      });
+    } catch {
+      // Ignore closed client listener errors
+    }
+  }
+}
+
+function findActiveTrade(history: SureSignalEntry[]): SureSignalEntry | null {
+  return history.find((item) => item.status === 'ACTIVE') ?? null;
+}
+
+function pickSpotlightSignal(history: SureSignalEntry[]): SureSignalEntry | null {
+  const active = findActiveTrade(history);
+  if (active) return active;
+  return history[0] ?? null;
+}
+
+function formatOutcomeBanner(status: SureSignalStatus): string {
+  if (status === 'TP_HIT') return 'TP HIT';
+  if (status === 'SL_HIT') return 'SL HIT';
+  if (status === 'AMBIGUOUS') return 'AMBIGUOUS';
+  return 'ACTIVE';
+}
+
+const IS_TEST_ENV = Boolean(
+  process.env.NODE_TEST_CONTEXT || process.argv.some((a) => a.includes('--test'))
+);
+
+export function resolveBtcCandleClosedAtMs(
+  candleTimeSec: number,
+  createdAtIso: string,
+  nowMs = Date.now()
+): number {
+  const createdMs = new Date(createdAtIso).getTime();
+  const rawCloseMs = (candleTimeSec + 60) * 1000;
+  const boundedLow = Number.isFinite(createdMs) ? Math.max(createdMs, rawCloseMs) : rawCloseMs;
+  return Math.min(nowMs, boundedLow);
+}
+
+async function getRecoveryBtcSpot1mCandlesSince(startSec: number): Promise<Candle[]> {
+  const recorded = await getRecordedBtcSpot1mCandlesSince(startSec).catch(() => [] as Candle[]);
+  const spot1m = IS_TEST_ENV ? null : await fetchBtcCandles('1m').catch(() => null);
+
+  if (!spot1m || spot1m.candles.length === 0) {
+    return recorded;
+  }
+
+  const byTime = new Map<number, Candle>();
+  for (const bar of spot1m.candles) {
+    if (bar.time >= startSec) {
+      byTime.set(bar.time, bar);
+    }
+  }
+  for (const bar of recorded) {
+    byTime.set(bar.time, bar);
+  }
+  return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+}
+
+export async function reconcileMissedBtcSpotCandlesForActiveTrade(): Promise<SureSignalEntry | null> {
+  const history = await listBtcSureSignals();
+  const active = findActiveTrade(history);
+  if (!active) return null;
+
+  const createdMs = new Date(active.createdAt).getTime();
+  const startSec = Number.isFinite(createdMs)
+    ? Math.floor(createdMs / 1000)
+    : Math.floor(Date.now() / 1000) - 3_600;
+  const candlesSince = await getRecoveryBtcSpot1mCandlesSince(startSec);
+  if (candlesSince.length === 0) return null;
+
+  const outcome = evaluateBtcCandleOutcome(
+    active.direction,
+    active.tradeLevels.referencePrice,
+    active.tradeLevels.stopLoss,
+    active.tradeLevels.takeProfit1,
+    candlesSince
+  );
+
+  if (!outcome) return null;
+
+  const closedAtMs = resolveBtcCandleClosedAtMs(outcome.candleTime, active.createdAt);
+  const closedAt = new Date(closedAtMs).toISOString();
+  const durationMs = Number.isFinite(createdMs) ? Math.max(0, closedAtMs - createdMs) : 0;
+
+  const updated = await updateBtcSureSignal(active.id, {
+    status: outcome.status,
+    closedAt,
+    closePrice: outcome.closePrice,
+    pnlPoints: outcome.pnlPoints,
+    durationMs,
+    lastCheckedAt: closedAt,
+    lastCheckedPrice: outcome.closePrice,
+  });
+
+  if (updated) {
+    const nextHistory = await listBtcSureSignals();
+    latestStatus = {
+      ...latestStatus,
+      tradeLocked: false,
+      marketState: 'NO_SURE_SIGNAL',
+      latestPrice: outcome.closePrice,
+      reason: `${formatOutcomeBanner(outcome.status)} recorded on recovery for BTC/USD SURE ${
+        updated.direction
+      } at $${Number(outcome.closePrice).toFixed(2)}.`,
+      activeSignal: updated,
+      history: nextHistory,
+      stats: computeBtcSureHistoryStats(nextHistory),
+    };
+    broadcast('sure_outcome', { closedSignal: updated });
+    void sendBtcSureOutcomeWebPush(updated).catch(() => {});
+  }
+
+  return updated;
+}
+
+async function executeOutcomeCheckAtPrice(price: number, nowMs: number): Promise<boolean> {
+  if (!Number.isFinite(price) || price <= 0) return false;
+
+  const history = await listBtcSureSignals();
+  const active = findActiveTrade(history);
+  if (!active) return false;
+
+  const hit = evaluateBtcTickOutcome(
+    active.direction,
+    active.tradeLevels.referencePrice,
+    active.tradeLevels.stopLoss,
+    active.tradeLevels.takeProfit1,
+    price
+  );
+  if (!hit) return false;
+
+  const closedAt = new Date(nowMs).toISOString();
+  const createdMs = new Date(active.createdAt).getTime();
+  const durationMs = Number.isFinite(createdMs) ? Math.max(0, nowMs - createdMs) : 0;
+  const updated = await updateBtcSureSignal(active.id, {
+    status: hit.status,
+    closedAt,
+    closePrice: hit.closePrice,
+    pnlPoints: hit.pnlPoints,
+    durationMs,
+    lastCheckedAt: closedAt,
+    lastCheckedPrice: hit.closePrice,
+  });
+
+  if (!updated) return false;
+
+  const nextHistory = await listBtcSureSignals();
+  const outcomeText = formatOutcomeBanner(hit.status);
+  const pnlSign = hit.pnlPoints >= 0 ? '+' : '';
+
+  latestStatus = {
+    ...latestStatus,
+    scanning: false,
+    tradeLocked: false,
+    nextScanAt: new Date(nowMs + 3_500).toISOString(),
+    marketState: 'NO_SURE_SIGNAL',
+    latestPrice: hit.closePrice,
+    reason: `${outcomeText} on BTC/USD SURE ${updated.direction} at $${Number(hit.closePrice).toFixed(
+      2
+    )} (${pnlSign}${Number(hit.pnlPoints).toFixed(2)} pts). Scanner unlocked for next high-quality setup.`,
+    activeSignal: updated,
+    history: nextHistory,
+    stats: computeBtcSureHistoryStats(nextHistory),
+  };
+
+  broadcast('sure_outcome', { closedSignal: updated });
+  void sendBtcSureOutcomeWebPush(updated).catch(() => {});
+
+  const timer = setTimeout(() => {
+    void runBtcSureSignalScan().catch(() => {});
+  }, 3_500);
+  timer.unref?.();
+
+  return true;
+}
+
+function consumePendingOutcomeCheck(): { price: number; nowMs: number } | null {
+  const next = pendingOutcomeCheck;
+  pendingOutcomeCheck = null;
+  return next;
+}
+
+export async function checkAndCloseActiveBtcSignalAtPrice(
+  price: number,
+  nowMs = Date.now()
+): Promise<boolean> {
+  if (!Number.isFinite(price) || price <= 0) return false;
+  if (outcomeCheckPromise) {
+    pendingOutcomeCheck = { price, nowMs };
+    return outcomeCheckPromise;
+  }
+
+  outcomeCheckPromise = (async () => {
+    let closed = false;
+    let currentPrice = price;
+    let currentNowMs = nowMs;
+
+    try {
+      while (true) {
+        pendingOutcomeCheck = null;
+        const didClose = await executeOutcomeCheckAtPrice(currentPrice, currentNowMs);
+        if (didClose) {
+          closed = true;
+          break;
+        }
+        const nextPending = consumePendingOutcomeCheck();
+        if (!nextPending) break;
+        currentPrice = nextPending.price;
+        currentNowMs = nextPending.nowMs;
+      }
+      return closed;
+    } finally {
+      outcomeCheckPromise = null;
+      pendingOutcomeCheck = null;
+    }
+  })();
+
+  return outcomeCheckPromise;
+}
+
+export async function getBtcSureSignalStatus(): Promise<SureSignalScanStatus> {
+  const quote = IS_TEST_ENV ? null : await fetchLiveBtcUsdQuote().catch(() => null);
+  let history = await listBtcSureSignals();
+  let active = findActiveTrade(history);
+
+  if (active && quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0) {
+    const closed = await checkAndCloseActiveBtcSignalAtPrice(quote.mid).catch(() => false);
+    if (closed) {
+      history = await listBtcSureSignals();
+      active = findActiveTrade(history);
+    }
+  }
+
+  const spotlight = pickSpotlightSignal(history);
+  const newsProtection = IS_TEST_ENV
+    ? null
+    : await evaluateCurrentNewsProtection({ quote: normalizeQuoteForNewsStability(quote) }).catch(
+        () => null
+      );
+
+  const isNewsBlocked = newsProtection?.blocked === true;
+
+  latestStatus = {
+    ...latestStatus,
+    scanning: isNewsBlocked ? false : latestStatus.scanning,
+    tradeLocked: Boolean(active),
+    marketState: isNewsBlocked
+      ? newsProtection?.safeFallbackActive
+        ? 'UNAVAILABLE'
+        : 'NEWS_PAUSED'
+      : active
+      ? active.direction === 'BUY'
+        ? 'SURE_BUY'
+        : 'SURE_SELL'
+      : latestStatus.marketState === 'SURE_BUY' ||
+        latestStatus.marketState === 'SURE_SELL' ||
+        latestStatus.marketState === 'NEWS_PAUSED'
+      ? 'NO_SURE_SIGNAL'
+      : latestStatus.marketState,
+    latestPrice:
+      quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0
+        ? quote.mid
+        : latestStatus.latestPrice,
+    reason: isNewsBlocked
+      ? newsProtection?.safeFallbackActive
+        ? `NEWS DATA UNVERIFIED — ${newsProtection.subtext}`
+        : `HIGH IMPACT NEWS — TRADING PAUSED. Because High Impact News Coming (${newsProtection?.activeEvent?.title ?? 'USD Red Event'}).`
+      : latestStatus.reason,
+    history,
+    stats: computeBtcSureHistoryStats(history),
+    activeSignal: isNewsBlocked ? null : spotlight,
+    checks: isNewsBlocked ? [] : latestStatus.checks,
+    strategyEvaluation: isNewsBlocked ? undefined : latestStatus.strategyEvaluation,
+    newsProtection: newsProtection ?? latestStatus.newsProtection,
+  };
+  return latestStatus;
+}
+
+export async function handleBtcSureSignalDeleted(deletedId: string): Promise<SureSignalScanStatus> {
+  const wasActive = latestStatus.activeSignal?.id === deletedId;
+  const status = await getBtcSureSignalStatus();
+  if (wasActive && !status.tradeLocked) {
+    latestStatus = {
+      ...latestStatus,
+      reason: 'Active BTC/USD SURE trade cleared. SCANNING 24/7 FOR HIGH-QUALITY SETUP',
+    };
+    broadcast('sure_status');
+    const timer = setTimeout(() => {
+      void runBtcSureSignalScan().catch(() => {});
+    }, 500);
+    timer.unref?.();
+  }
+  return status;
+}
+
+export async function runBtcSureSignalScan(_options?: {
+  forceRefresh?: boolean;
+}): Promise<SureSignalScanStatus> {
+  if (inFlightScan) {
+    return inFlightScan;
+  }
+
+  inFlightScan = (async () => {
+    const indicators = createAutoPerfectIndicators();
+    const scanStartedMs = Date.now();
+    const nextScanIso = new Date(getNextBtcUtcMinuteScanMs(scanStartedMs)).toISOString();
+
+    try {
+      await reconcileMissedBtcSpotCandlesForActiveTrade();
+
+      const quote = await fetchLiveBtcUsdQuote();
+      if (quote.freshness !== 'UNAVAILABLE' && quote.mid > 0) {
+        await checkAndCloseActiveBtcSignalAtPrice(quote.mid);
+      }
+
+      const preHistory = await listBtcSureSignals();
+      const lockedTrade = findActiveTrade(preHistory);
+      if (lockedTrade) {
+        const lockedNewsProtection = await evaluateCurrentNewsProtection({
+          quote: normalizeQuoteForNewsStability(quote),
+        }).catch(() => null);
+        const lockedNewsBlocked = lockedNewsProtection?.blocked === true;
+        latestStatus = {
+          ...latestStatus,
+          scanning: false,
+          tradeLocked: true,
+          nextScanAt: null,
+          monitoringMode: quote.freshness === 'LIVE' ? 'REALTIME_SPOT_BBO' : 'UNAVAILABLE',
+          marketState: lockedNewsBlocked
+            ? lockedNewsProtection?.safeFallbackActive
+              ? 'UNAVAILABLE'
+              : 'NEWS_PAUSED'
+            : lockedTrade.direction === 'BUY'
+            ? 'SURE_BUY'
+            : 'SURE_SELL',
+          latestPrice:
+            quote.freshness !== 'UNAVAILABLE' && quote.mid > 0
+              ? quote.mid
+              : latestStatus.latestPrice ?? lockedTrade.spotPrice,
+          latestConfidencePct: lockedTrade.confidencePct,
+          latestScore: lockedTrade.combinedScore,
+          latestSetupScore: lockedTrade.setupScore,
+          latestAdx: lockedTrade.adxValue,
+          reason: lockedNewsBlocked
+            ? `HIGH IMPACT NEWS — TRADING PAUSED. Because High Impact News Coming (${lockedNewsProtection?.activeEvent?.title ?? 'USD High Impact Event'}).`
+            : `Monitoring ACTIVE BTC/USD SURE ${lockedTrade.direction} (Entry $${lockedTrade.tradeLevels.referencePrice.toFixed(
+                2
+              )} · SL $${lockedTrade.tradeLevels.stopLoss.toFixed(
+                2
+              )} · TP $${lockedTrade.tradeLevels.takeProfit1.toFixed(
+                2
+              )}). New scan paused until SL or TP hits.`,
+          checks: lockedNewsBlocked ? [] : lockedTrade.checks,
+          activeSignal: lockedNewsBlocked ? null : lockedTrade,
+          history: preHistory,
+          stats: computeBtcSureHistoryStats(preHistory),
+          newsProtection: lockedNewsProtection ?? latestStatus.newsProtection,
+        };
+        broadcast('sure_status');
+        return latestStatus;
+      }
+
+      latestStatus = { ...latestStatus, scanning: true, tradeLocked: false };
+
+      const [datasets, existingHistory] = await Promise.all([
+        fetchBtcStrategyDatasets(),
+        listBtcSureSignals(),
+      ]);
+
+      const newsProtection = await evaluateCurrentNewsProtection({
+        quote: normalizeQuoteForNewsStability(quote),
+        candles5m: datasets.tf5m.candles,
+        candles1m: datasets.tf1m.candles,
+        nowMs: scanStartedMs,
+      });
+
+      if (newsProtection.blocked) {
+        latestStatus = {
+          ...latestStatus,
+          scanning: false,
+          tradeLocked: false,
+          lastScannedAt: new Date(scanStartedMs).toISOString(),
+          nextScanAt: nextScanIso,
+          scanIntervalMs: BTC_SURE_SCAN_INTERVAL_MS,
+          monitoringMode:
+            quote.freshness === 'LIVE'
+              ? 'REALTIME_SPOT_BBO'
+              : quote.freshness === 'DELAYED'
+              ? 'DELAYED_POLL'
+              : 'UNAVAILABLE',
+          marketState: newsProtection.safeFallbackActive ? 'UNAVAILABLE' : 'NEWS_PAUSED',
+          latestPrice:
+            quote.freshness !== 'UNAVAILABLE' && quote.mid > 0
+              ? quote.mid
+              : latestStatus.latestPrice,
+          latestConfidencePct: 0,
+          latestScore: 0,
+          latestSetupScore: 0,
+          latestAdx: null,
+          reason: newsProtection.safeFallbackActive
+            ? `NEWS DATA UNVERIFIED — ${newsProtection.subtext}`
+            : `HIGH IMPACT NEWS — TRADING PAUSED. Because High Impact News Coming (${newsProtection.activeEvent?.title ?? 'USD High Impact Event'}).`,
+          checks: [],
+          activeSignal: null,
+          history: existingHistory,
+          stats: computeBtcSureHistoryStats(existingHistory),
+          strategyEvaluation: undefined,
+          newsProtection,
+        };
+        broadcast('sure_status');
+        return latestStatus;
+      }
+
+      const { evaluation, tradeLevels } = evaluateBtcStrictMultiTimeframeStrategy({
+        datasets,
+        quote,
+        indicatorConfigs: indicators,
+        mode: 'SURE',
+        nowMs: scanStartedMs,
+      });
+
+      const checks: SureSignalCheckItem[] = evaluation.mandatoryGates.map((g) => ({
+        label: g.label,
+        passed: g.passed,
+        detail: g.detail,
+      }));
+
+      const adxValue = evaluation.trend1H.adxValue;
+      const monitoringMode: SureSignalScanStatus['monitoringMode'] = !evaluation.feedIntegrity.valid
+        ? 'UNAVAILABLE'
+        : quote.freshness === 'LIVE'
+        ? 'REALTIME_SPOT_BBO'
+        : 'DELAYED_POLL';
+
+      let updatedHistory = existingHistory;
+      let emittedNewSignal: SureSignalEntry | undefined;
+      let cooldownBlockedReason: string | null = null;
+      let spotlight = pickSpotlightSignal(existingHistory);
+
+      if (
+        (evaluation.action === 'BUY' || evaluation.action === 'SELL') &&
+        tradeLevels &&
+        evaluation.totalScore >= 82
+      ) {
+        const recentDecided = existingHistory.filter(
+          (h) => h.status === 'TP_HIT' || h.status === 'SL_HIT'
+        );
+        const lastClosed = recentDecided[0] ?? null;
+        const closedAtMs = lastClosed?.closedAt != null ? new Date(lastClosed.closedAt).getTime() : NaN;
+        const closedAgeMs =
+          Number.isFinite(closedAtMs) ? scanStartedMs - closedAtMs : Number.POSITIVE_INFINITY;
+        const twoConsecutiveSl =
+          recentDecided.length >= 2 &&
+          recentDecided[0].status === 'SL_HIT' &&
+          recentDecided[1].status === 'SL_HIT';
+
+        const requiredCooldownMs = twoConsecutiveSl
+          ? CONSECUTIVE_SL_COOLDOWN_MS
+          : lastClosed?.status === 'SL_HIT'
+          ? lastClosed.direction === evaluation.action
+            ? POST_SL_SAME_DIR_COOLDOWN_MS
+            : POST_SL_ANY_COOLDOWN_MS
+          : lastClosed?.direction === evaluation.action
+          ? POST_TP_COOLDOWN_MS
+          : 0;
+
+        const inPostCloseCooldown = lastClosed != null && closedAgeMs < requiredCooldownMs;
+
+        if (inPostCloseCooldown) {
+          const remainMin = Math.max(1, Math.ceil((requiredCooldownMs - closedAgeMs) / 60_000));
+          cooldownBlockedReason =
+            lastClosed?.status === 'SL_HIT'
+              ? `Post-SL Capital Protection Active (${remainMin}m remaining cooldown after prior SL hit before next BTC/USD ${evaluation.action}).`
+              : `Post-TP Cooldown Active (${remainMin}m wait before repeating BTC/USD ${evaluation.action}).`;
+        } else {
+          const newEntry: SureSignalEntry = {
+            id: crypto.randomUUID(),
+            createdAt: new Date(scanStartedMs).toISOString(),
+            direction: evaluation.action,
+            spotPrice: tradeLevels.referencePrice,
+            confidencePct: evaluation.totalScore,
+            combinedScore: Number(((evaluation.totalScore / 100) * (evaluation.action === 'BUY' ? 1 : -1)).toFixed(3)),
+            setupScore: evaluation.totalScore,
+            scoreCategory: evaluation.scoreCategory,
+            adxValue: adxValue ?? 0,
+            timeframes: [...AUTO_PERFECT_TIMEFRAMES],
+            tradeLevels,
+            riskRewardRatio: tradeLevels.rewardRiskRatio1,
+            summary: `BTC/USD ${evaluation.action} confirmed (${evaluation.totalScore}/100 · ${evaluation.scoreCategory}) across 1H Trend -> 15M BOS/CHoCH -> 5M Sweep/Retest -> 1M Closed Candle.`,
+            checks,
+            status: 'ACTIVE',
+            lastCheckedAt: new Date(scanStartedMs).toISOString(),
+            lastCheckedPrice: tradeLevels.referencePrice,
+          };
+
+          const saveResult = await saveBtcSureSignal(newEntry);
+          if (saveResult.saved) {
+            updatedHistory = [saveResult.entry, ...existingHistory].slice(0, 200);
+            spotlight = saveResult.entry;
+            emittedNewSignal = saveResult.entry;
+          } else {
+            updatedHistory = await listBtcSureSignals();
+            spotlight = pickSpotlightSignal(updatedHistory);
+          }
+        }
+      }
+
+      const activeAfter = findActiveTrade(updatedHistory);
+      const marketState: SureSignalScanStatus['marketState'] = !evaluation.feedIntegrity.valid
+        ? 'UNAVAILABLE'
+        : activeAfter
+        ? activeAfter.direction === 'BUY'
+          ? 'SURE_BUY'
+          : 'SURE_SELL'
+        : 'NO_SURE_SIGNAL';
+
+      const firstBlocker = evaluation.blockers[0] ?? 'BTC/USD market data integrity check failed.';
+      const reason = !evaluation.feedIntegrity.valid
+        ? firstBlocker.startsWith('DATA UNAVAILABLE')
+          ? firstBlocker
+          : `DATA UNAVAILABLE — ${firstBlocker}`
+        : emittedNewSignal
+        ? `BTC/USD SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live Spot until TP HIT or SL HIT.`
+        : cooldownBlockedReason
+        ? cooldownBlockedReason
+        : `SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 82/100 SURE minimum)`}`;
+
+      if (marketState === 'UNAVAILABLE' && !activeAfter) {
+        scheduleFastRecoveryScan(20_000);
+      }
+
+      latestStatus = {
+        scanning: false,
+        tradeLocked: Boolean(activeAfter),
+        lastScannedAt: new Date(scanStartedMs).toISOString(),
+        nextScanAt: activeAfter
+          ? null
+          : marketState === 'UNAVAILABLE'
+          ? new Date(Date.now() + 20_000).toISOString()
+          : nextScanIso,
+        scanIntervalMs: BTC_SURE_SCAN_INTERVAL_MS,
+        monitoringMode,
+        marketState,
+        latestPrice: quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : latestStatus.latestPrice,
+        latestConfidencePct: evaluation.totalScore,
+        latestScore: Number((evaluation.totalScore / 100).toFixed(3)),
+        latestSetupScore: evaluation.totalScore,
+        latestAdx: adxValue,
+        reason,
+        checks,
+        activeSignal: spotlight,
+        history: updatedHistory,
+        stats: computeBtcSureHistoryStats(updatedHistory),
+        feedIntegrity: evaluation.feedIntegrity,
+        strategyEvaluation: {
+          ...evaluation,
+          newsProtection,
+        },
+        newsProtection,
+      };
+
+      broadcast(emittedNewSignal ? 'sure_signal' : 'sure_status', { newSignal: emittedNewSignal });
+      if (emittedNewSignal) {
+        void sendBtcSureSignalWebPush(emittedNewSignal).catch(() => {});
+      }
+      return latestStatus;
+    } catch (err) {
+      const history = await listBtcSureSignals().catch(() => []);
+      const active = findActiveTrade(history);
+      if (!active) {
+        scheduleFastRecoveryScan(20_000);
+      }
+      latestStatus = {
+        ...latestStatus,
+        scanning: false,
+        tradeLocked: Boolean(active),
+        lastScannedAt: new Date(scanStartedMs).toISOString(),
+        nextScanAt: active ? null : new Date(Date.now() + 20_000).toISOString(),
+        monitoringMode: 'UNAVAILABLE',
+        marketState: active
+          ? active.direction === 'BUY'
+            ? 'SURE_BUY'
+            : 'SURE_SELL'
+          : 'UNAVAILABLE',
+        latestConfidencePct: active ? latestStatus.latestConfidencePct : 0,
+        latestScore: active ? latestStatus.latestScore : 0,
+        latestSetupScore: active ? latestStatus.latestSetupScore : 0,
+        latestAdx: active ? latestStatus.latestAdx : null,
+        reason:
+          err instanceof Error
+            ? `DATA UNAVAILABLE — ${err.message}`
+            : 'DATA UNAVAILABLE — Awaiting live BTC/USD Spot feed.',
+        checks: active ? latestStatus.checks : [],
+        strategyEvaluation: active ? latestStatus.strategyEvaluation : undefined,
+        activeSignal: pickSpotlightSignal(history),
+        history,
+        stats: computeBtcSureHistoryStats(history),
+      };
+      broadcast('sure_status');
+      return latestStatus;
+    } finally {
+      inFlightScan = null;
+    }
+  })();
+
+  return inFlightScan;
+}
+
+export async function restoreActiveBtcSureSignal(
+  entry: SureSignalEntry
+): Promise<SureSignalScanStatus> {
+  if (
+    !entry ||
+    typeof entry.id !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) ||
+    entry.status !== 'ACTIVE' ||
+    (entry.direction !== 'BUY' && entry.direction !== 'SELL') ||
+    !entry.tradeLevels ||
+    !Number.isFinite(entry.tradeLevels.referencePrice) ||
+    !Number.isFinite(entry.tradeLevels.stopLoss) ||
+    !Number.isFinite(entry.tradeLevels.takeProfit1)
+  ) {
+    throw new Error('Invalid active BTC/USD SURE signal payload');
+  }
+
+  const levelsValid =
+    entry.direction === 'BUY'
+      ? entry.tradeLevels.stopLoss < entry.tradeLevels.referencePrice &&
+        entry.tradeLevels.takeProfit1 > entry.tradeLevels.referencePrice
+      : entry.tradeLevels.stopLoss > entry.tradeLevels.referencePrice &&
+        entry.tradeLevels.takeProfit1 < entry.tradeLevels.referencePrice;
+
+  if (!levelsValid) {
+    throw new Error('Invalid SL/TP levels for active BTC/USD SURE signal');
+  }
+
+  if (inFlightScan) {
+    await inFlightScan.catch(() => null);
+  }
+
+  const existing = await listBtcSureSignals();
+  const alreadyKnown = existing.find((item) => item.id === entry.id);
+  const currentActive = findActiveTrade(existing);
+
+  if (!alreadyKnown && !currentActive) {
+    await saveBtcSureSignal({ ...entry, status: 'ACTIVE' });
+    await reconcileMissedBtcSpotCandlesForActiveTrade().catch(() => null);
+    const quote = IS_TEST_ENV ? null : await fetchLiveBtcUsdQuote().catch(() => null);
+    if (quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0) {
+      await checkAndCloseActiveBtcSignalAtPrice(quote.mid);
+    }
+  } else if (!alreadyKnown && currentActive) {
+    const rawStartSec = Math.floor(new Date(entry.createdAt).getTime() / 1000);
+    const startSec = Number.isFinite(rawStartSec)
+      ? rawStartSec
+      : Math.floor(Date.now() / 1000) - 3_600;
+    const candlesSince = await getRecoveryBtcSpot1mCandlesSince(startSec);
+    const candleOutcome =
+      candlesSince.length > 0
+        ? evaluateBtcCandleOutcome(
+            entry.direction,
+            entry.tradeLevels.referencePrice,
+            entry.tradeLevels.stopLoss,
+            entry.tradeLevels.takeProfit1,
+            candlesSince
+          )
+        : null;
+    const quote = IS_TEST_ENV ? null : await fetchLiveBtcUsdQuote().catch(() => null);
+    const validQuotePrice =
+      quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
+    const tickOutcome =
+      !candleOutcome && validQuotePrice != null
+        ? evaluateBtcTickOutcome(
+            entry.direction,
+            entry.tradeLevels.referencePrice,
+            entry.tradeLevels.stopLoss,
+            entry.tradeLevels.takeProfit1,
+            validQuotePrice
+          )
+        : null;
+
+    const nowMs = Date.now();
+    const createdMs = new Date(entry.createdAt).getTime();
+    const resolvedClosedMs = candleOutcome
+      ? resolveBtcCandleClosedAtMs(candleOutcome.candleTime, entry.createdAt, nowMs)
+      : nowMs;
+    const closedAt = new Date(resolvedClosedMs).toISOString();
+    const durationMs = Number.isFinite(createdMs) ? Math.max(0, resolvedClosedMs - createdMs) : 0;
+
+    const finalizedEntry: SureSignalEntry = candleOutcome
+      ? {
+          ...entry,
+          status: candleOutcome.status,
+          closedAt,
+          closePrice: candleOutcome.closePrice,
+          pnlPoints: candleOutcome.pnlPoints,
+          durationMs,
+          lastCheckedAt: closedAt,
+          lastCheckedPrice: candleOutcome.closePrice,
+        }
+      : tickOutcome
+      ? {
+          ...entry,
+          status: tickOutcome.status,
+          closedAt,
+          closePrice: tickOutcome.closePrice,
+          pnlPoints: tickOutcome.pnlPoints,
+          durationMs,
+          lastCheckedAt: closedAt,
+          lastCheckedPrice: tickOutcome.closePrice,
+        }
+      : {
+          ...entry,
+          status: 'AMBIGUOUS',
+          closedAt,
+          closePrice: validQuotePrice ?? entry.lastCheckedPrice ?? entry.spotPrice,
+          pnlPoints: 0,
+          durationMs,
+          lastCheckedAt: closedAt,
+          lastCheckedPrice: validQuotePrice ?? entry.lastCheckedPrice ?? entry.spotPrice,
+        };
+
+    await saveBtcSureSignal(finalizedEntry);
+  }
+
+  const status = await getBtcSureSignalStatus();
+  if (status.tradeLocked) {
+    latestStatus = {
+      ...status,
+      nextScanAt: null,
+    };
+  }
+  broadcast('sure_status');
+  return latestStatus;
+}
+
+function handleLiveBtcQuoteForSureLifecycle(quote: MarketQuote): void {
+  if (quote.freshness === 'UNAVAILABLE' || !Number.isFinite(quote.mid) || quote.mid <= 0) {
+    return;
+  }
+  latestStatus.latestPrice = quote.mid;
+  latestStatus.monitoringMode = quote.freshness === 'LIVE' ? 'REALTIME_SPOT_BBO' : 'DELAYED_POLL';
+  if (latestStatus.tradeLocked || latestStatus.activeSignal?.status === 'ACTIVE') {
+    void checkAndCloseActiveBtcSignalAtPrice(quote.mid).catch(() => {});
+  }
+}
+
+function scheduleNextAlignedBtcScan(): void {
+  if (scannerTimer) return;
+  const delayMs = Math.max(1_000, getNextBtcUtcMinuteScanMs(Date.now()) - Date.now());
+  scannerTimer = setTimeout(() => {
+    scannerTimer = null;
+    void runBtcSureSignalScan()
+      .catch(() => {})
+      .finally(() => {
+        scheduleNextAlignedBtcScan();
+      });
+  }, delayMs);
+  scannerTimer.unref?.();
+}
+
+export function startBtcSureSignalBackgroundScanner(): void {
+  if (!quoteUnsubscribe) {
+    quoteUnsubscribe = subscribeBtcLiveQuotes(handleLiveBtcQuoteForSureLifecycle);
+  }
+  if (scannerTimer) return;
+
+  void reconcileMissedBtcSpotCandlesForActiveTrade()
+    .catch(() => null)
+    .then(() => getBtcSureSignalStatus().catch(() => latestStatus))
+    .finally(() => {
+      const bootTimer = setTimeout(() => {
+        void runBtcSureSignalScan()
+          .catch(() => {})
+          .finally(() => {
+            scheduleNextAlignedBtcScan();
+          });
+      }, 3_500);
+      bootTimer.unref?.();
+    });
+}
