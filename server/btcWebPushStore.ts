@@ -18,6 +18,8 @@ export async function sendBtcSureSignalWebPush(entry: SureSignalEntry): Promise<
     tag: `leaders-btc-sure-${entry.id}`,
     url: '/?market=BTCUSD&tab=SURE',
     requireInteraction: true,
+    renotify: true,
+    silent: false,
     vibrate: [240, 100, 240, 100, 320],
   });
 }
@@ -40,7 +42,9 @@ export async function sendBtcSureOutcomeWebPush(entry: SureSignalEntry): Promise
     body: `Closed at $${closePrice} (${pnlText}). Auto scanner unlocked for next BTC/USD setup.`,
     tag: `leaders-btc-outcome-${entry.id}`,
     url: '/?market=BTCUSD&tab=SURE',
-    requireInteraction: false,
+    requireInteraction: true,
+    renotify: true,
+    silent: false,
     vibrate: entry.status === 'TP_HIT' ? [180, 90, 240] : [300, 120, 300],
   });
 }

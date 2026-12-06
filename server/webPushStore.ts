@@ -36,6 +36,7 @@ export interface WebPushNotificationPayload {
   vibrate?: number[];
   requireInteraction?: boolean;
   renotify?: boolean;
+  silent?: boolean;
   kind?: 'NEW' | 'TP_HIT' | 'SL_HIT' | 'AMBIGUOUS' | 'TEST';
   signalId?: string;
 }
@@ -271,6 +272,7 @@ export async function sendPushNotificationToAll(
     url: '/?tab=SURE',
     requireInteraction: true,
     renotify: true,
+    silent: false,
     ...payload,
   });
 
@@ -307,13 +309,14 @@ export async function sendTestPushToSubscription(
   await ensureSubscriptionsLoaded();
 
   const payload: WebPushNotificationPayload = {
-    title: 'LEADERS XAUUSD · Background Push Active',
+    title: 'LEADERS XAUBTC · Background Push Active',
     body: 'Phone alerts ready! You will receive SURE BUY/SELL and TP/SL notifications even when the app is closed.',
-    tag: 'leaders-sure-test',
+    tag: `leaders-sure-test-${Date.now()}`,
     url: '/?tab=SURE',
-    vibrate: [160, 80, 160],
-    requireInteraction: false,
+    vibrate: [240, 100, 240, 100, 300],
+    requireInteraction: true,
     renotify: true,
+    silent: false,
     kind: 'TEST',
   };
 
@@ -354,9 +357,10 @@ export async function sendSureSignalWebPush(entry: SureSignalEntry): Promise<voi
     body,
     tag: `leaders-sure-${entry.id}`,
     url: '/?tab=SURE',
-    vibrate: [220, 100, 220],
+    vibrate: [240, 100, 240, 100, 300],
     requireInteraction: true,
     renotify: true,
+    silent: false,
     kind: 'NEW',
     signalId: entry.id,
   });
@@ -386,9 +390,10 @@ export async function sendSureOutcomeWebPush(entry: SureSignalEntry): Promise<vo
     body,
     tag: `leaders-sure-outcome-${entry.id}`,
     url: '/?tab=SURE',
-    vibrate: isTp ? [180, 80, 260] : [260, 100, 260],
+    vibrate: isTp ? [180, 80, 260, 80, 260] : [260, 100, 260, 100, 260],
     requireInteraction: true,
     renotify: true,
+    silent: false,
     kind: entry.status,
     signalId: entry.id,
   });

@@ -23,6 +23,119 @@ export interface EnableAlertsResult {
 }
 
 let sharedAudioCtx: AudioContext | null = null;
+let sharedChimeAudio: HTMLAudioElement | null = null;
+let cachedChimeDataUrl: string | null = null;
+let lastChimePlayedAtMs = 0;
+
+export interface InAppAlertPreviewDetail {
+  title: string;
+  body: string;
+  market?: 'XAUUSD' | 'BTCUSD';
+}
+
+const IN_APP_ALERT_PREVIEW_EVENT = 'leaders-inapp-alert-preview';
+
+export function dispatchInAppAlertPreview(detail: InAppAlertPreviewDetail): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(IN_APP_ALERT_PREVIEW_EVENT, { detail }));
+}
+
+export function subscribeInAppAlertPreview(
+  listener: (detail: InAppAlertPreviewDetail) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: Event) => {
+    const detail = (event as CustomEvent<InAppAlertPreviewDetail>).detail;
+    if (detail?.title) {
+      listener(detail);
+    }
+  };
+  window.addEventListener(IN_APP_ALERT_PREVIEW_EVENT, handler);
+  return () => {
+    window.removeEventListener(IN_APP_ALERT_PREVIEW_EVENT, handler);
+  };
+}
+
+function buildGoldChimeWavDataUrl(): string | null {
+  if (typeof window === 'undefined' || typeof btoa !== 'function') return null;
+  if (cachedChimeDataUrl) return cachedChimeDataUrl;
+  try {
+    const sampleRate = 22050;
+    const durationSec = 0.68;
+    const numSamples = Math.floor(sampleRate * durationSec);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset: number, s: string) => {
+      for (let i = 0; i < s.length; i += 1) {
+        view.setUint8(offset + i, s.charCodeAt(i));
+      }
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    const notes = [
+      { freq: 880, start: 0.0, len: 0.17 },
+      { freq: 1174.66, start: 0.14, len: 0.19 },
+      { freq: 1567.98, start: 0.3, len: 0.36 },
+    ];
+
+    for (let i = 0; i < numSamples; i += 1) {
+      const t = i / sampleRate;
+      let sample = 0;
+      for (const n of notes) {
+        if (t >= n.start && t <= n.start + n.len) {
+          const lt = t - n.start;
+          const env = Math.min(1, lt / 0.015) * Math.exp((-4.5 * lt) / n.len);
+          sample +=
+            (Math.sin(2 * Math.PI * n.freq * lt) * 0.75 +
+              Math.sin(2 * Math.PI * n.freq * 2 * lt) * 0.25) *
+            env;
+        }
+      }
+      const clamped = Math.max(-1, Math.min(1, sample * 0.62));
+      view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+    }
+
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    cachedChimeDataUrl = `data:audio/wav;base64,${btoa(binary)}`;
+    return cachedChimeDataUrl;
+  } catch {
+    return null;
+  }
+}
+
+function getChimeAudioElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (sharedChimeAudio) return sharedChimeAudio;
+  const dataUrl = buildGoldChimeWavDataUrl();
+  if (!dataUrl) return null;
+  try {
+    const audio = new Audio(dataUrl);
+    audio.preload = 'auto';
+    audio.volume = 1.0;
+    sharedChimeAudio = audio;
+    return audio;
+  } catch {
+    return null;
+  }
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -37,16 +150,37 @@ function getAudioContext(): AudioContext | null {
 }
 
 export async function unlockAlertAudio(): Promise<boolean> {
+  let unlocked = false;
   try {
     const ctx = getAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state === 'running') {
+        unlocked = true;
+      }
     }
-    return ctx.state === 'running';
   } catch {
-    return false;
+    // Ignore AudioContext unlock restriction
   }
+
+  try {
+    const el = getChimeAudioElement();
+    if (el && el.paused) {
+      const prevMuted = el.muted;
+      el.muted = true;
+      await el.play().catch(() => undefined);
+      el.pause();
+      el.currentTime = 0;
+      el.muted = prevMuted;
+      unlocked = true;
+    }
+  } catch {
+    // Ignore HTMLAudioElement prime restriction
+  }
+
+  return unlocked;
 }
 
 export function isRunningInIframe(): boolean {
@@ -376,43 +510,77 @@ function markIdNotified(id: string): void {
 
 export async function playSureSignalAlertFeedback(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  const nowMs = Date.now();
+  if (nowMs - lastChimePlayedAtMs < 450) {
+    return true;
+  }
+  lastChimePlayedAtMs = nowMs;
+
   try {
     if ('vibrate' in navigator) {
-      navigator.vibrate([180, 90, 220]);
+      navigator.vibrate([240, 100, 240, 100, 300]);
     }
   } catch {
     // Ignore vibrate restriction
   }
 
+  let played = false;
+
+  // Prefer crisp WebAudio 3-note metallic trading chime when AudioContext is active
   try {
     const ctx = getAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+    if (ctx) {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state === 'running') {
+        const now = ctx.currentTime;
+        const playTone = (freq: number, start: number, dur: number, peak: number) => {
+          const osc = ctx.createOscillator();
+          const harmonic = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          harmonic.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          harmonic.frequency.setValueAtTime(freq * 2, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(gain);
+          harmonic.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          harmonic.start(start);
+          osc.stop(start + dur);
+          harmonic.stop(start + dur);
+        };
+
+        playTone(880, now, 0.18, 0.42);
+        playTone(1174.66, now + 0.14, 0.2, 0.45);
+        playTone(1567.98, now + 0.29, 0.34, 0.5);
+        played = true;
+      }
     }
-    if (ctx.state !== 'running') return false;
-
-    const now = ctx.currentTime;
-    const playTone = (freq: number, start: number, dur: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + dur);
-    };
-
-    playTone(880, now, 0.16);
-    playTone(1174.66, now + 0.15, 0.26);
-    return true;
   } catch {
-    return false;
+    // Fall through to HTMLAudioElement chime
   }
+
+  if (!played) {
+    try {
+      const el = getChimeAudioElement();
+      if (el) {
+        el.muted = false;
+        el.volume = 1.0;
+        el.currentTime = 0;
+        await el.play();
+        played = true;
+      }
+    } catch {
+      // Ignore autoplay restriction if user has not interacted yet
+    }
+  }
+
+  return played;
 }
 
 type ExtendedNotificationOptions = NotificationOptions & {
@@ -431,6 +599,8 @@ async function showBrowserOrSwNotification(
   const normalizedOptions: ExtendedNotificationOptions = {
     ...options,
     renotify: options.renotify ?? Boolean(options.tag),
+    requireInteraction: options.requireInteraction ?? true,
+    silent: false,
     data: options.data ?? { url: '/?tab=SURE' },
   };
 
@@ -495,6 +665,10 @@ export async function enableAndTestPhoneAlerts(): Promise<EnableAlertsResult> {
   const permissionState = await permPromise;
 
   const soundPlayed = await playSureSignalAlertFeedback();
+  dispatchInAppAlertPreview({
+    title: 'Phone Alerts Active',
+    body: 'Floating banner & chime sound enabled for XAU/USD and BTC/USD SURE signals.',
+  });
   let backgroundPushActive = false;
   let osNotificationDelivered = false;
 
@@ -505,13 +679,14 @@ export async function enableAndTestPhoneAlerts(): Promise<EnableAlertsResult> {
       osNotificationDelivered = await sendServerTestWebPush(pushSub.endpoint);
     }
     if (!osNotificationDelivered) {
-      osNotificationDelivered = await showBrowserOrSwNotification('LEADERS XAUUSD · Alerts Ready', {
+      osNotificationDelivered = await showBrowserOrSwNotification('LEADERS XAUBTC · Alerts Ready', {
         body: 'Phone alerts are active. You will be notified on new SURE signals and TP HIT / SL HIT outcomes.',
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
-        tag: 'leaders-sure-test',
+        tag: `leaders-sure-test-${Date.now()}`,
         renotify: true,
-        vibrate: [160, 80, 160],
+        requireInteraction: true,
+        vibrate: [240, 100, 240, 100, 300],
       });
     }
   }
@@ -745,6 +920,10 @@ export async function sendTestPhoneNotification(): Promise<{
   await unlockAlertAudio();
   const permissionState = await permPromise;
   const soundPlayed = await playSureSignalAlertFeedback();
+  dispatchInAppAlertPreview({
+    title: 'Test Alert Triggered',
+    body: 'Floating popup banner & 3-tone alert chime active for SURE BUY/SELL & TP/SL.',
+  });
 
   let backgroundPushActive = false;
   let osSent = false;
@@ -756,13 +935,14 @@ export async function sendTestPhoneNotification(): Promise<{
       osSent = await sendServerTestWebPush(pushSub.endpoint);
     }
     if (!osSent) {
-      osSent = await showBrowserOrSwNotification('LEADERS XAUUSD · Alerts Ready', {
+      osSent = await showBrowserOrSwNotification('LEADERS XAUBTC · Alerts Ready', {
         body: 'Phone alerts are active. You will be notified on new SURE signals and instant TP HIT / SL HIT outcomes.',
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
-        tag: 'leaders-sure-test',
+        tag: `leaders-sure-test-${Date.now()}`,
         renotify: true,
-        vibrate: [160, 80, 160],
+        requireInteraction: true,
+        vibrate: [240, 100, 240, 100, 300],
       });
     }
   }

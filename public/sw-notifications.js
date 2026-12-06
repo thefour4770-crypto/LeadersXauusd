@@ -1,16 +1,17 @@
-/* Service Worker Web Push & notification interaction handlers for LEADERS XAUUSD PWA */
+/* Service Worker Web Push & notification interaction handlers for LEADERS XAUBTC PWA */
 
 function parsePushPayload(event) {
   const fallback = {
-    title: 'LEADERS XAUUSD · SURE Signal Update',
-    body: 'Open app to view latest SURE XAU/USD trade status.',
+    title: 'LEADERS XAUBTC · SURE Signal Update',
+    body: 'Open app to view latest SURE XAU/USD or BTC/USD trade status.',
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
-    tag: 'leaders-sure-push',
+    tag: 'leaders-sure-push-' + Date.now(),
     url: '/?tab=SURE',
     requireInteraction: true,
     renotify: true,
-    vibrate: [200, 100, 200],
+    silent: false,
+    vibrate: [240, 100, 240, 100, 300],
   };
 
   if (!event.data) return fallback;
@@ -45,10 +46,12 @@ self.addEventListener('push', function (event) {
     body: data.body,
     icon: data.icon || '/pwa-192x192.png',
     badge: data.badge || '/pwa-192x192.png',
-    tag: data.tag || 'leaders-sure-push',
+    tag: data.tag || 'leaders-sure-push-' + Date.now(),
     renotify: data.renotify !== false,
-    requireInteraction: Boolean(data.requireInteraction),
-    vibrate: Array.isArray(data.vibrate) ? data.vibrate : [200, 100, 200],
+    requireInteraction: data.requireInteraction !== false,
+    silent: false,
+    timestamp: Date.now(),
+    vibrate: Array.isArray(data.vibrate) ? data.vibrate : [240, 100, 240, 100, 300],
     data: {
       url: data.url || '/?tab=SURE',
       kind: data.kind || null,
@@ -56,9 +59,27 @@ self.addEventListener('push', function (event) {
     },
   };
 
-  event.waitUntil(
-    self.registration.showNotification(data.title, notificationOptions)
-  );
+  const notifyPromise = self.registration.showNotification(data.title, notificationOptions);
+
+  const broadcastPromise = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then(function (clientList) {
+      for (var i = 0; i < clientList.length; i++) {
+        try {
+          clientList[i].postMessage({
+            type: 'LEADERS_PUSH_RECEIVED',
+            payload: data,
+          });
+        } catch {
+          // Ignore client messaging errors
+        }
+      }
+    })
+    .catch(function () {
+      return undefined;
+    });
+
+  event.waitUntil(Promise.all([notifyPromise, broadcastPromise]));
 });
 
 self.addEventListener('notificationclick', function (event) {
@@ -75,7 +96,7 @@ self.addEventListener('notificationclick', function (event) {
           var client = clientList[i];
           if ('focus' in client) {
             return client.focus().then(function (focused) {
-              if (focused && 'navigate' in focused && targetUrl && !focused.url.includes('tab=SURE')) {
+              if (focused && 'navigate' in focused && targetUrl && !focused.url.includes(targetUrl)) {
                 return focused.navigate(targetUrl).catch(function () {
                   return focused;
                 });

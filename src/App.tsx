@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   CandlestickChart,
   Check,
   ChevronDown,
@@ -32,7 +33,9 @@ import {
   markBannerSeenIds,
   notifyNewSureSignalOnPhone,
   notifySureSignalOutcomeOnPhone,
+  playSureSignalAlertFeedback,
   reconcileSureStatusTransitions,
+  subscribeInAppAlertPreview,
   subscribeNotificationPermissionSync,
   syncWebPushSubscriptionIfEnabled,
   unlockAlertAudio,
@@ -179,8 +182,10 @@ type BottomTab = 'TRADE' | 'NEWS' | 'SURE' | 'SIGNALS' | 'PROFILE';
 
 interface BannerNotification {
   market: MarketAsset;
-  kind: 'NEW' | 'TP_HIT' | 'SL_HIT' | 'AMBIGUOUS';
-  entry: SureSignalEntry;
+  kind: 'NEW' | 'TP_HIT' | 'SL_HIT' | 'AMBIGUOUS' | 'TEST';
+  entry?: SureSignalEntry;
+  customTitle?: string;
+  customBody?: string;
 }
 
 const HeaderPriceStatus = memo(function HeaderPriceStatus() {
@@ -698,16 +703,73 @@ export default function App() {
   );
 
   useEffect(() => {
-    const handleFirstGesture = () => {
+    const handleGestureUnlock = () => {
       if (isPhoneAlertsEnabled()) {
         void unlockAlertAudio();
       }
     };
-    window.addEventListener('pointerdown', handleFirstGesture, { passive: true, once: true });
-    window.addEventListener('keydown', handleFirstGesture, { passive: true, once: true });
+    const handleVisibilityUnlock = () => {
+      if (!document.hidden && isPhoneAlertsEnabled()) {
+        void unlockAlertAudio();
+      }
+    };
+    window.addEventListener('pointerdown', handleGestureUnlock, { passive: true });
+    window.addEventListener('keydown', handleGestureUnlock, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibilityUnlock);
     return () => {
-      window.removeEventListener('pointerdown', handleFirstGesture);
-      window.removeEventListener('keydown', handleFirstGesture);
+      window.removeEventListener('pointerdown', handleGestureUnlock);
+      window.removeEventListener('keydown', handleGestureUnlock);
+      document.removeEventListener('visibilitychange', handleVisibilityUnlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubPreview = subscribeInAppAlertPreview((detail) => {
+      setBannerAlert({
+        market: detail.market ?? activeMarketRef.current,
+        kind: 'TEST',
+        customTitle: detail.title,
+        customBody: detail.body,
+      });
+    });
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const msg = event.data as
+        | {
+            type?: string;
+            payload?: {
+              title?: string;
+              body?: string;
+              url?: string;
+              kind?: string;
+            };
+          }
+        | undefined;
+      if (!msg || msg.type !== 'LEADERS_PUSH_RECEIVED') return;
+
+      if (isPhoneAlertsEnabled()) {
+        void playSureSignalAlertFeedback();
+      }
+
+      if (msg.payload?.kind === 'TEST' && msg.payload.title) {
+        setBannerAlert({
+          market: activeMarketRef.current,
+          kind: 'TEST',
+          customTitle: msg.payload.title,
+          customBody: msg.payload.body,
+        });
+      }
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      unsubPreview();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, []);
 
@@ -1368,78 +1430,99 @@ export default function App() {
         </div>
       )}
 
-      {/* In-App Alert Banner when a SURE signal or TP/SL outcome triggers */}
+      {/* Floating In-App Heads-Up Alert Banner when a SURE signal, TP/SL outcome, or test alert triggers */}
       {bannerAlert && !(isNewsPaused && bannerAlert.kind === 'NEW') && (
-        <div className="sticky top-[52px] z-20 px-3 sm:px-6 pt-2">
+        <div className="fixed top-[58px] left-3 right-3 sm:left-6 sm:right-6 z-50 pointer-events-none">
           <div
-            className={`max-w-7xl mx-auto rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg ${
-              bannerAlert.kind === 'AMBIGUOUS'
-                ? 'border-amber-500/50 bg-[#1A160B]/95 text-amber-300'
+            className={`pointer-events-auto max-w-2xl mx-auto rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85)] ${
+              bannerAlert.kind === 'TEST'
+                ? 'border-[#D4AF37]/70 bg-[#14120B]/95 text-[#F5D061]'
+                : bannerAlert.kind === 'AMBIGUOUS'
+                ? 'border-amber-500/65 bg-[#1A160B]/95 text-amber-300'
                 : bannerAlert.kind === 'TP_HIT' ||
-                  (bannerAlert.kind === 'NEW' && bannerAlert.entry.direction === 'BUY')
-                ? 'border-emerald-500/50 bg-[#0D1A15]/95 text-emerald-300'
-                : 'border-red-500/50 bg-[#1B0E10]/95 text-red-300'
+                  (bannerAlert.kind === 'NEW' && bannerAlert.entry?.direction === 'BUY')
+                ? 'border-emerald-500/65 bg-[#0D1A15]/95 text-emerald-300'
+                : 'border-red-500/65 bg-[#1B0E10]/95 text-red-300'
             }`}
           >
-            <div className="flex items-center gap-2 text-xs font-mono">
-              {bannerAlert.entry.direction === 'BUY' ? (
-                <ArrowUp className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="flex items-start sm:items-center gap-2 text-xs font-mono min-w-0 flex-1">
+              {bannerAlert.kind === 'TEST' ? (
+                <Bell className="w-4 h-4 text-[#F5D061] shrink-0 mt-0.5 sm:mt-0 animate-bounce" />
+              ) : bannerAlert.entry?.direction === 'BUY' ? (
+                <ArrowUp className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
               ) : (
-                <ArrowDown className="w-4 h-4 text-red-400 shrink-0" />
+                <ArrowDown className="w-4 h-4 text-red-400 shrink-0 mt-0.5 sm:mt-0" />
               )}
-              <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold text-[#F5D061]">
-                {bannerAlert.market === 'BTCUSD' ? 'BTC/USD' : 'XAU/USD'}
-              </span>
-              {bannerAlert.kind === 'NEW' ? (
-                <>
-                  <span className="font-bold">SURE {bannerAlert.entry.direction}</span>
-                  <span className="text-zinc-200">
-                    ${safeFixed(bannerAlert.entry.spotPrice)} · Score{' '}
-                    {bannerAlert.entry.setupScore ?? bannerAlert.entry.confidencePct}/100 · TP $
-                    {safeFixed(bannerAlert.entry.tradeLevels?.takeProfit1)}
-                  </span>
-                </>
+              {bannerAlert.kind === 'TEST' ? (
+                <div className="min-w-0">
+                  <div className="font-bold text-[#F5D061]">
+                    {bannerAlert.customTitle || 'Phone Alerts Active'}
+                  </div>
+                  {bannerAlert.customBody && (
+                    <div className="text-[11px] text-zinc-200 leading-snug">
+                      {bannerAlert.customBody}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <>
-                  <span className="font-bold">
-                    {bannerAlert.kind === 'TP_HIT'
-                      ? 'TP HIT'
-                      : bannerAlert.kind === 'SL_HIT'
-                      ? 'SL HIT'
-                      : 'AMBIGUOUS'}{' '}
-                    · SURE {bannerAlert.entry.direction}
+                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold text-[#F5D061] shrink-0">
+                    {bannerAlert.market === 'BTCUSD' ? 'BTC/USD' : 'XAU/USD'}
                   </span>
-                  <span className="text-zinc-200">
-                    Close ${safeFixed(bannerAlert.entry.closePrice ?? bannerAlert.entry.spotPrice)} (
-                    {safeNumber(bannerAlert.entry.pnlPoints) >= 0 ? '+' : ''}
-                    {safeFixed(bannerAlert.entry.pnlPoints, 2, '0.00')} pts)
-                  </span>
+                  {bannerAlert.kind === 'NEW' && bannerAlert.entry ? (
+                    <>
+                      <span className="font-bold">SURE {bannerAlert.entry.direction}</span>
+                      <span className="text-zinc-200">
+                        ${safeFixed(bannerAlert.entry.spotPrice)} · Score{' '}
+                        {bannerAlert.entry.setupScore ?? bannerAlert.entry.confidencePct}/100 · TP $
+                        {safeFixed(bannerAlert.entry.tradeLevels?.takeProfit1)}
+                      </span>
+                    </>
+                  ) : bannerAlert.entry ? (
+                    <>
+                      <span className="font-bold">
+                        {bannerAlert.kind === 'TP_HIT'
+                          ? 'TP HIT'
+                          : bannerAlert.kind === 'SL_HIT'
+                          ? 'SL HIT'
+                          : 'AMBIGUOUS'}{' '}
+                        · SURE {bannerAlert.entry.direction}
+                      </span>
+                      <span className="text-zinc-200">
+                        Close ${safeFixed(bannerAlert.entry.closePrice ?? bannerAlert.entry.spotPrice)} (
+                        {safeNumber(bannerAlert.entry.pnlPoints) >= 0 ? '+' : ''}
+                        {safeFixed(bannerAlert.entry.pnlPoints, 2, '0.00')} pts)
+                      </span>
+                    </>
+                  ) : null}
                 </>
               )}
             </div>
-            <div className="flex items-center gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  const targetMarket = bannerAlert.market;
-                  setActiveMarket(targetMarket);
-                  setActiveTab('SURE');
-                  if (targetMarket === 'BTCUSD') {
-                    setUnreadSureAlertBtc(false);
-                  } else {
-                    setUnreadSureAlertXau(false);
-                  }
-                  setBannerAlert(null);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#09090B] text-[11px] font-semibold cursor-pointer"
-              >
-                Open SURE
-              </button>
+            <div className="flex items-center gap-2 ml-auto shrink-0">
+              {bannerAlert.kind !== 'TEST' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetMarket = bannerAlert.market;
+                    setActiveMarket(targetMarket);
+                    setActiveTab('SURE');
+                    if (targetMarket === 'BTCUSD') {
+                      setUnreadSureAlertBtc(false);
+                    } else {
+                      setUnreadSureAlertXau(false);
+                    }
+                    setBannerAlert(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#09090B] text-[11px] font-semibold cursor-pointer"
+                >
+                  Open SURE
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setBannerAlert(null)}
                 aria-label="Dismiss alert"
-                className="p-1 text-zinc-400 hover:text-zinc-100"
+                className="p-1 text-zinc-400 hover:text-zinc-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

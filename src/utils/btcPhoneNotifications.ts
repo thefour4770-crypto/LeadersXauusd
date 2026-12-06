@@ -88,6 +88,8 @@ async function showBtcBrowserOrSwNotification(
   const normalizedOptions: ExtendedNotificationOptions = {
     ...options,
     renotify: options.renotify ?? Boolean(options.tag),
+    requireInteraction: options.requireInteraction ?? true,
+    silent: false,
     data: options.data ?? { url: '/?market=BTCUSD&tab=SURE' },
   };
 
