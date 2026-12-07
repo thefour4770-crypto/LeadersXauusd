@@ -758,6 +758,13 @@ export default function App() {
           customTitle: msg.payload.title,
           customBody: msg.payload.body,
         });
+        return;
+      }
+
+      if (msg.payload?.url?.includes('market=BTCUSD')) {
+        void fetchBtcSureStatus();
+      } else {
+        void fetchSureStatus();
       }
     };
 
@@ -771,7 +778,7 @@ export default function App() {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
-  }, []);
+  }, [fetchSureStatus, fetchBtcSureStatus]);
 
   useEffect(() => {
     void syncWebPushSubscriptionIfEnabled();

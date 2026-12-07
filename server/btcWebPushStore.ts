@@ -21,10 +21,16 @@ export async function sendBtcSureSignalWebPush(entry: SureSignalEntry): Promise<
     renotify: true,
     silent: false,
     vibrate: [240, 100, 240, 100, 320],
+    kind: 'NEW',
+    signalId: entry.id,
   });
 }
 
 export async function sendBtcSureOutcomeWebPush(entry: SureSignalEntry): Promise<void> {
+  if (entry.status !== 'TP_HIT' && entry.status !== 'SL_HIT' && entry.status !== 'AMBIGUOUS') {
+    return;
+  }
+
   const label =
     entry.status === 'TP_HIT'
       ? 'BTC/USD TP HIT'
@@ -46,5 +52,7 @@ export async function sendBtcSureOutcomeWebPush(entry: SureSignalEntry): Promise
     renotify: true,
     silent: false,
     vibrate: entry.status === 'TP_HIT' ? [180, 90, 240] : [300, 120, 300],
+    kind: entry.status,
+    signalId: entry.id,
   });
 }

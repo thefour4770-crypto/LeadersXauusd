@@ -320,3 +320,42 @@ test('checkAndCloseActiveSignalAtPrice settles ACTIVE trade immediately at TP/SL
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('checkAndCloseActiveSignalAtPrice requires 2 consecutive ticks for SL_HIT to filter single-tick spikes', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const {
+    listSureSignals,
+    saveSureSignal,
+    setSureSignalsStoreFile,
+  } = await import('../server/sureSignalsStore.ts');
+  const { checkAndCloseActiveSignalAtPrice } = await import('../server/sureScanner.ts');
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'leaders-sure-sl-guard-'));
+  setSureSignalsStoreFile(path.join(tmpDir, 'sure-signals.json'));
+
+  try {
+    const createdMs = Date.parse('2026-11-19T09:00:00.000Z');
+    const activeSig = makeSure({
+      id: 'tick-sl-guard-1',
+      createdAt: new Date(createdMs).toISOString(),
+      status: 'ACTIVE',
+    });
+    await saveSureSignal(activeSig);
+
+    // First isolated SL tick does not close trade immediately
+    assert.equal(await checkAndCloseActiveSignalAtPrice(2644.0, createdMs + 10_000), false);
+    // Safe tick clears the pending SL strike
+    assert.equal(await checkAndCloseActiveSignalAtPrice(2646.0, createdMs + 12_000), false);
+    // Two consecutive SL ticks confirm SL_HIT
+    assert.equal(await checkAndCloseActiveSignalAtPrice(2644.2, createdMs + 14_000), false);
+    assert.equal(await checkAndCloseActiveSignalAtPrice(2644.0, createdMs + 16_000), true);
+
+    const history = await listSureSignals();
+    assert.equal(history[0].status, 'SL_HIT');
+  } finally {
+    setSureSignalsStoreFile(null);
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

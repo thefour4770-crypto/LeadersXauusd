@@ -1462,7 +1462,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       : Number((price5m * 0.002).toFixed(2));
   const atr5mPct = price5m > 0 ? (atr5mRaw / price5m) * 100 : 0;
   const volatilityRegime5m: Setup5MSummary['volatilityRegime'] =
-    atr5mPct < 0.025 ? 'TOO_LOW' : atr5mPct > 1.6 ? 'TOO_HIGH' : 'VALID';
+    atr5mPct < 0.05 ? 'TOO_LOW' : atr5mPct > 1.6 ? 'TOO_HIGH' : 'VALID';
 
   const sr5m = computeSupportResistance(closed5m);
   const nearestSupportRaw = sr5m.supportLevels[0] ?? null;
@@ -1578,6 +1578,20 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       ? lastClosed5m.close - lastClosed5m.open
       : 0;
   const opposing5mCandleBlocked = mode === 'SURE' && opposingBody5m >= atr5mRaw * 0.55;
+  const range5mWick = lastClosed5m ? Math.max(0.01, lastClosed5m.high - lastClosed5m.low) : 0;
+  const oppWickRatio5m =
+    lastClosed5m && range5mWick > 0.01
+      ? telemetryDir === 'BULLISH'
+        ? (lastClosed5m.high - Math.max(lastClosed5m.open, lastClosed5m.close)) / range5mWick
+        : telemetryDir === 'BEARISH'
+        ? (Math.min(lastClosed5m.open, lastClosed5m.close) - lastClosed5m.low) / range5mWick
+        : 0
+      : 0;
+  const rejection5mBlocked =
+    mode === 'SURE' &&
+    lastClosed5m != null &&
+    range5mWick >= atr5mRaw * 0.45 &&
+    oppWickRatio5m >= 0.62;
 
   const lastClosed15mForWick = closed15m[closed15m.length - 1];
   const range15mWick = lastClosed15mForWick ? Math.max(0.01, lastClosed15mForWick.high - lastClosed15mForWick.low) : 0;
@@ -1606,6 +1620,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     volatilityRegime5m === 'VALID' &&
     notChasing5m &&
     !opposing5mCandleBlocked &&
+    !rejection5mBlocked &&
     !rejection15mBlocked &&
     (mode === 'SURE'
       ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed || cleanContinuation5m
@@ -1647,6 +1662,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       ? `5M ${direction5m} setup validated (Sweep:${sweepRetest5m.liquiditySweep}, Retest:${sweepRetest5m.retestConfirmed ? 'YES' : 'NO'}, ATR $${atr5mRaw.toFixed(2)}).`
       : rejection15mBlocked
       ? `Blocked: latest closed 15M bar printed ${Math.round(oppWickRatio15m * 100)}% opposing rejection wick without breakout.`
+      : rejection5mBlocked
+      ? `Blocked: latest closed 5M bar printed ${Math.round(oppWickRatio5m * 100)}% opposing rejection wick.`
       : opposing5mCandleBlocked
       ? `Blocked: latest closed 5M candle moved strongly against ${telemetryDir} (${(opposingBody5m / atr5mRaw).toFixed(2)}×ATR).`
       : `5M setup incomplete (${direction5m}, Volatility:${volatilityRegime5m}, Sweep:${sweepRetest5m.liquiditySweep}, Retest:${sweepRetest5m.retestConfirmed ? 'YES' : 'NO'}).`,
@@ -1674,15 +1691,16 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const bodyRatio1m = Math.abs(lastClosed1m.close - lastClosed1m.open) / barRange1m;
   const upperWickRatio1m = (lastClosed1m.high - Math.max(lastClosed1m.open, lastClosed1m.close)) / barRange1m;
   const lowerWickRatio1m = (Math.min(lastClosed1m.open, lastClosed1m.close) - lastClosed1m.low) / barRange1m;
-  const minBodyRatio1m = 0.08;
+  const minBodyRatio1m = mode === 'SURE' ? 0.18 : 0.08;
+  const maxOppWick1m = 0.45;
   const closedBullCandle =
     lastClosed1m.close > lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || upperWickRatio1m <= 0.52);
+    (mode === 'ANALYSIS' || upperWickRatio1m <= maxOppWick1m);
   const closedBearCandle =
     lastClosed1m.close < lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&
-    (mode === 'ANALYSIS' || lowerWickRatio1m <= 0.52);
+    (mode === 'ANALYSIS' || lowerWickRatio1m <= maxOppWick1m);
 
   const emaAligned1m =
     telemetryDir === 'BULLISH'
@@ -1735,6 +1753,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   let spotDriftOk = true;
   let spotConflictReason = '';
   if (mode === 'SURE') {
+    const quoteLower = quote.source.toLowerCase();
+    const candleLower = datasets.tf1m.candleSource.toLowerCase();
+    const sameExchange =
+      (quoteLower.includes('coinbase') && candleLower.includes('coinbase')) ||
+      (quoteLower.includes('kraken') && candleLower.includes('kraken')) ||
+      (quoteLower.includes('bitstamp') && candleLower.includes('bitstamp'));
+    const crossExchangeDriftTol = sameExchange ? 0 : Math.min(spotEntryProbe * 0.0008, atr5mRaw * 0.55);
     const adverseDrift =
       telemetryDir === 'BEARISH'
         ? spotEntryProbe - lastClosed1m.close
@@ -1747,8 +1772,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         : telemetryDir === 'BULLISH'
         ? spotEntryProbe - lastClosed1m.close
         : 0;
-    const maxAdverseDrift = Math.max(25, atr5mRaw * 0.45);
-    const maxFavorableChase = Math.max(80, atr5mRaw * 1.15);
+    const maxAdverseDrift = Math.max(25, atr5mRaw * 0.45) + crossExchangeDriftTol;
+    const maxFavorableChase = Math.max(80, atr5mRaw * 1.15) + crossExchangeDriftTol;
     if (adverseDrift > maxAdverseDrift) {
       spotDriftOk = false;
       spotConflictReason = `Spot reversed $${adverseDrift.toFixed(2)} vs 1M`;
@@ -1837,21 +1862,40 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   let riskGateDetail = 'No clear directional bias for stop/target sizing.';
 
   if (candidateDirection !== 'NONE') {
+    const extractExchangeTag = (src: string): string => {
+      const lower = src.toLowerCase();
+      if (lower.includes('coinbase')) return 'coinbase';
+      if (lower.includes('kraken')) return 'kraken';
+      if (lower.includes('bitstamp')) return 'bitstamp';
+      return lower;
+    };
+    const quoteExchange = extractExchangeTag(quote.source);
+    const ohlcExchange1m = extractExchangeTag(datasets.tf1m.candleSource);
+    const crossExchangeDelta =
+      quoteExchange !== ohlcExchange1m && lastClosed1m.close > 0
+        ? Number((spotEntry - lastClosed1m.close).toFixed(2))
+        : 0;
+    const boundedBasisMargin =
+      Math.abs(crossExchangeDelta) <= spotEntry * 0.005 ? Math.abs(crossExchangeDelta) : 0;
+    // If live quote exchange trades worse than OHLC exchange (lower on BUY / higher on SELL), shift SL safety floor outward
+    const buyAdverseBasisOffset = crossExchangeDelta < 0 ? Math.min(boundedBasisMargin, atr5mRaw * 1.2) : 0;
+    const sellAdverseBasisOffset = crossExchangeDelta > 0 ? Math.min(boundedBasisMargin, atr5mRaw * 1.2) : 0;
+
     const maxStopDist =
       mode === 'SURE'
         ? Math.min(
-            Number((spotEntry * 0.0135).toFixed(2)),
-            Math.max(Number((spotEntry * 0.003).toFixed(2)), Number((atr5mRaw * 3.1).toFixed(2)))
+            Number((spotEntry * 0.0175).toFixed(2)),
+            Math.max(Number((spotEntry * 0.0055).toFixed(2)), Number((atr5mRaw * 3.5).toFixed(2)))
           )
         : Math.max(
-            Number((spotEntry * 0.0018).toFixed(2)),
+            Number((spotEntry * 0.0022).toFixed(2)),
             Number((atr5mRaw * 3.9).toFixed(2))
           );
     const minStopDist = Math.max(
-      Number((spotEntry * 0.0012).toFixed(2)),
+      Number((spotEntry * 0.0028).toFixed(2)),
       mode === 'SURE'
-        ? Math.min(Number((maxStopDist * 0.78).toFixed(2)), Number((atr5mRaw * 1.45).toFixed(2)))
-        : Number((atr5mRaw * 0.85).toFixed(2))
+        ? Math.min(Number((maxStopDist * 0.78).toFixed(2)), Number((atr5mRaw * 1.75).toFixed(2)))
+        : Number((atr5mRaw * 0.95).toFixed(2))
     );
     const atrChopCeiling = Math.max(250, Number((spotEntry * 0.0075).toFixed(2)));
     const atrChopBlocked = mode === 'SURE' && atr5mRaw > atrChopCeiling;
@@ -1885,7 +1929,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     const spotSweepLevel =
       sweepRetest5m.sweepLevel != null ? Number(sweepRetest5m.sweepLevel.toFixed(2)) : null;
 
-    const recent10Bars5m = closed5m.slice(-7);
+    const recent10Bars5m = closed5m.slice(-8);
     const recent10Floor5m =
       recent10Bars5m.length > 0 ? Math.min(...recent10Bars5m.map((c) => Number(c.low.toFixed(2)))) : null;
     const recent10Ceiling5m =
@@ -1894,37 +1938,37 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     const noiseFloorDist =
       mode === 'SURE'
         ? Math.max(
-            minStopDist + spotEntry * 0.0003,
-            Math.min(maxStopDist * 0.9, atr5mRaw * 1.65)
+            minStopDist + spotEntry * 0.0004,
+            Math.min(maxStopDist * 0.9, atr5mRaw * 2.0)
           )
-        : atr5mRaw * 0.95;
+        : atr5mRaw * 1.1;
     const fallbackStopDist =
       mode === 'SURE'
         ? Math.max(
-            minStopDist + spotEntry * 0.0005,
-            Math.min(maxStopDist * 0.94, atr5mRaw * 2.0)
+            minStopDist + spotEntry * 0.0006,
+            Math.min(maxStopDist * 0.94, atr5mRaw * 2.3)
           )
-        : atr5mRaw * 1.6;
+        : atr5mRaw * 1.75;
 
     if (candidateDirection === 'BUY') {
       const sweepFloor =
         sweepMatchesDir &&
         spotSweepLevel != null &&
         spotSweepLevel < spotEntry - atr5mRaw * 0.4 &&
-        spotSweepLevel >= spotEntry - atr5mRaw * 3.3
+        spotSweepLevel >= spotEntry - atr5mRaw * 3.4
           ? spotSweepLevel
           : null;
       const demandFloor =
         setup5M.demandZone?.[0] != null &&
         setup5M.demandZone[0] < spotEntry - atr5mRaw * 0.6 &&
-        setup5M.demandZone[0] >= spotEntry - atr5mRaw * 3.3
+        setup5M.demandZone[0] >= spotEntry - atr5mRaw * 3.4
           ? setup5M.demandZone[0]
           : null;
       const structuralSupport =
         sweepFloor ??
         demandFloor ??
-        spotSupports5m.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
-        recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.3) ??
+        spotSupports5m.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.4) ??
+        recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.4) ??
         majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.6) ??
         null;
 
@@ -1932,14 +1976,16 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         structuralSupport != null
           ? Number(
               Math.min(
-                structuralSupport - atr5mRaw * 0.35,
+                structuralSupport - atr5mRaw * 0.55 - buyAdverseBasisOffset,
                 spotEntry - noiseFloorDist
               ).toFixed(2)
             )
           : Number((spotEntry - fallbackStopDist).toFixed(2));
       const rawStop =
         mode === 'SURE' && recent10Floor5m != null && recent10Floor5m < spotEntry
-          ? Number(Math.min(baseStop, recent10Floor5m - atr5mRaw * 0.2).toFixed(2))
+          ? Number(
+              Math.min(baseStop, recent10Floor5m - atr5mRaw * 0.35 - buyAdverseBasisOffset).toFixed(2)
+            )
           : baseStop;
       const stopDistance = Number((spotEntry - rawStop).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
@@ -1953,10 +1999,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
           mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
-      const defaultRrMult = stopDistance > Math.max(spotEntry * 0.0022, atr5mRaw * 1.7) ? 1.6 : 1.8;
+      const defaultRrMult = stopDistance > Math.max(spotEntry * 0.0028, atr5mRaw * 1.9) ? 1.6 : 1.8;
       const bufferedStructuralTarget =
         structuralTarget != null
-          ? Math.max(spotEntry + stopDistance * 1.5, structuralTarget - atr5mRaw * 0.3)
+          ? Math.max(spotEntry + stopDistance * 1.5, structuralTarget - atr5mRaw * 0.4)
           : null;
       const singleTp = Number((bufferedStructuralTarget ?? spotEntry + stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (singleTp - spotEntry) / stopDistance : 0;
@@ -1993,20 +2039,20 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         sweepMatchesDir &&
         spotSweepLevel != null &&
         spotSweepLevel > spotEntry + atr5mRaw * 0.4 &&
-        spotSweepLevel <= spotEntry + atr5mRaw * 3.3
+        spotSweepLevel <= spotEntry + atr5mRaw * 3.4
           ? spotSweepLevel
           : null;
       const supplyCeiling =
         setup5M.supplyZone?.[1] != null &&
         setup5M.supplyZone[1] > spotEntry + atr5mRaw * 0.6 &&
-        setup5M.supplyZone[1] <= spotEntry + atr5mRaw * 3.3
+        setup5M.supplyZone[1] <= spotEntry + atr5mRaw * 3.4
           ? setup5M.supplyZone[1]
           : null;
       const structuralResistance =
         sweepCeiling ??
         supplyCeiling ??
-        spotResistances5m.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
-        recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.3) ??
+        spotResistances5m.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.4) ??
+        recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.4) ??
         majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.6) ??
         null;
 
@@ -2014,14 +2060,16 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         structuralResistance != null
           ? Number(
               Math.max(
-                structuralResistance + atr5mRaw * 0.35,
+                structuralResistance + atr5mRaw * 0.55 + sellAdverseBasisOffset,
                 spotEntry + noiseFloorDist
               ).toFixed(2)
             )
           : Number((spotEntry + fallbackStopDist).toFixed(2));
       const rawStop =
         mode === 'SURE' && recent10Ceiling5m != null && recent10Ceiling5m > spotEntry
-          ? Number(Math.max(baseStop, recent10Ceiling5m + atr5mRaw * 0.2).toFixed(2))
+          ? Number(
+              Math.max(baseStop, recent10Ceiling5m + atr5mRaw * 0.35 + sellAdverseBasisOffset).toFixed(2)
+            )
           : baseStop;
       const stopDistance = Number((rawStop - spotEntry).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
@@ -2035,10 +2083,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
           mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
-      const defaultRrMult = stopDistance > Math.max(spotEntry * 0.0022, atr5mRaw * 1.7) ? 1.6 : 1.8;
+      const defaultRrMult = stopDistance > Math.max(spotEntry * 0.0028, atr5mRaw * 1.9) ? 1.6 : 1.8;
       const bufferedStructuralTarget =
         structuralTarget != null
-          ? Math.min(spotEntry - stopDistance * 1.5, structuralTarget + atr5mRaw * 0.3)
+          ? Math.min(spotEntry - stopDistance * 1.5, structuralTarget + atr5mRaw * 0.4)
           : null;
       const singleTp = Number((bufferedStructuralTarget ?? spotEntry - stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (spotEntry - singleTp) / stopDistance : 0;

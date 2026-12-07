@@ -34,6 +34,7 @@ import {
 import {
   __resetBtcMarketDataCachesForTest,
   fetchBtcCandles,
+  fetchLiveBtcUsdQuote,
   validateBtcCandleSeriesIntegrity,
 } from '../server/btcMarketData.ts';
 import {
@@ -41,6 +42,7 @@ import {
   normalizeQuoteForNewsStability,
 } from '../server/btcAnalyzer.ts';
 import {
+  checkAndCloseActiveBtcSignalAtPrice,
   getNextBtcUtcMinuteScanMs,
   isBtcSureStatusStaleForMinute,
 } from '../server/btcSureScanner.ts';
@@ -667,4 +669,236 @@ test('BTC news stability normalization scales quote spread and candles proportio
   assert.equal(normCandles[0].high, 3507);
   assert.equal(normCandles[0].low, 3496.5);
   assert.equal(normCandles[0].close, 3503.5);
+});
+
+test('btcSureSignalsStore enforces closed-signal immutability and excludes ACTIVE trades from completed stats', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'leaders-btc-immutable-'));
+  const sureFile = path.join(tmpDir, 'btc-sure.json');
+  setBtcSureSignalsStoreFile(sureFile);
+
+  try {
+    const activeSig: SureSignalEntry = {
+      id: 'btc-active-1',
+      createdAt: new Date(SATURDAY_UTC_MS).toISOString(),
+      direction: 'BUY',
+      spotPrice: 90_000,
+      confidencePct: 88,
+      combinedScore: 0.88,
+      setupScore: 88,
+      scoreCategory: 'STRONG SIGNAL',
+      adxValue: 26,
+      timeframes: ['1m', '5m', '15m', '1H'],
+      tradeLevels: {
+        referencePrice: 90_000,
+        atrValue: 180,
+        referenceTimeframe: '5m',
+        stopLoss: 89_500,
+        takeProfit1: 90_900,
+        takeProfit2: 90_900,
+        riskPoints: 500,
+        rewardRiskRatio1: '1 : 1.80',
+        rewardRiskRatio2: '1 : 1.80',
+        methodology: 'BTC Test',
+      },
+      riskRewardRatio: '1 : 1.80',
+      summary: 'BTC BUY test signal',
+      checks: [],
+      status: 'ACTIVE',
+    };
+
+    const closedSig: SureSignalEntry = {
+      ...activeSig,
+      id: 'btc-closed-1',
+      createdAt: new Date(SATURDAY_UTC_MS - 3_600_000).toISOString(),
+      status: 'TP_HIT',
+      closedAt: new Date(SATURDAY_UTC_MS - 3_000_000).toISOString(),
+      closePrice: 90_900,
+      pnlPoints: 900,
+      durationMs: 600_000,
+    };
+
+    await saveBtcSureSignal(closedSig);
+    await saveBtcSureSignal(activeSig);
+
+    // Attempt to overwrite already-closed TP_HIT signal -> must preserve TP_HIT immutably
+    const overwriteAttempt = await updateBtcSureSignal('btc-closed-1', {
+      status: 'SL_HIT',
+      pnlPoints: -500,
+    });
+    assert.equal(overwriteAttempt?.status, 'TP_HIT');
+    assert.equal(overwriteAttempt?.pnlPoints, 900);
+
+    const list = await listBtcSureSignals();
+    const stats = computeBtcSureHistoryStats(list);
+    assert.equal(stats.activeSignals, 1);
+    assert.equal(stats.totalSignals, 1); // excludes ACTIVE trade from Completed count
+    assert.equal(stats.tpHits, 1);
+    assert.equal(stats.winRatePct, 100);
+    assert.equal(stats.avgDurationMs, 600_000);
+    assert.equal(stats.netPnlPoints, 900);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('BTC SURE engine blocks 5M opposing rejection wicks and widens SL on adverse cross-exchange basis', () => {
+  const sameExchange = makeAlignedBtcDatasets(true);
+  const sameQuote = makeBtcQuote(sameExchange.spotMid, SATURDAY_UTC_MS);
+  const resSame = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: sameExchange,
+    quote: sameQuote,
+    indicatorConfigs: createAutoPerfectIndicators(),
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resSame.evaluation.action, 'BUY');
+  assert.ok(resSame.tradeLevels);
+  assert.ok(resSame.tradeLevels.riskPoints >= sameQuote.mid * 0.0028);
+
+  // Simulate Kraken 1m/5m OHLC priced $45 higher than Coinbase live quote (adverse BUY basis)
+  const krakenShift = 45;
+  const shiftBars = (bars: Candle[]) =>
+    bars.map((b) => ({
+      ...b,
+      open: Number((b.open + krakenShift).toFixed(2)),
+      high: Number((b.high + krakenShift).toFixed(2)),
+      low: Number((b.low + krakenShift).toFixed(2)),
+      close: Number((b.close + krakenShift).toFixed(2)),
+    }));
+  const krakenDs = (ds: CandleDataset): CandleDataset => ({
+    ...ds,
+    candleSource: 'Kraken Spot (XBT/USD)',
+    candles: shiftBars(ds.candles),
+  });
+  const crossExchange = {
+    tf1H: krakenDs(sameExchange.tf1H),
+    tf15m: krakenDs(sameExchange.tf15m),
+    tf5m: krakenDs(sameExchange.tf5m),
+    tf1m: krakenDs(sameExchange.tf1m),
+  };
+  const resCross = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: crossExchange,
+    quote: sameQuote,
+    indicatorConfigs: createAutoPerfectIndicators(),
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resCross.evaluation.action, 'BUY', resCross.evaluation.blockers.join(' | '));
+  assert.ok(resCross.tradeLevels);
+  // Stop-loss should never sit tighter when OHLC exchange differs adversely from execution quote exchange
+  assert.ok(resCross.tradeLevels.stopLoss <= resSame.tradeLevels.stopLoss);
+
+  // Inject strong opposing upper rejection wick (>= 62% of bar range) on latest closed 5m bar -> must block SURE BUY
+  const wicked5mBars = [...sameExchange.tf5m.candles];
+  const last5m = wicked5mBars[wicked5mBars.length - 1];
+  wicked5mBars[wicked5mBars.length - 1] = {
+    ...last5m,
+    high: Number((last5m.close + 260).toFixed(2)),
+    low: Number((last5m.open - 5).toFixed(2)),
+  };
+  const resWick = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      ...sameExchange,
+      tf5m: makeBtcDataset('5m', wicked5mBars),
+    },
+    quote: sameQuote,
+    indicatorConfigs: createAutoPerfectIndicators(),
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resWick.evaluation.action, 'BUY');
+  assert.equal(resWick.evaluation.setup5M.setupComplete, false);
+});
+
+test('fetchLiveBtcUsdQuote rejects single-exchange outlier spike on fallback and checkAndCloseActiveBtcSignalAtPrice requires 2 consecutive ticks for SL_HIT', async () => {
+  __resetBtcMarketDataCachesForTest();
+  const originalFetch = globalThis.fetch;
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'leaders-btc-sl-guard-'));
+  const sureFile = path.join(tmpDir, 'btc-sure.json');
+  setBtcSureSignalsStoreFile(sureFile);
+
+  try {
+    // 1. Seed fresh Coinbase quote at $90,000, then fail Coinbase while Kraken spikes +2% ($91,800) and Bitstamp stays $90,010
+    let mode: 'coinbase_ok' | 'coinbase_down' = 'coinbase_ok';
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('coinbase.com')) {
+        if (mode === 'coinbase_down') {
+          return new Response('unavailable', { status: 503 });
+        }
+        return new Response(
+          JSON.stringify({ bid: '89995', ask: '90005', price: '90000', time: new Date().toISOString() }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('api.kraken.com')) {
+        return new Response(
+          JSON.stringify({ error: [], result: { XXBTZUSD: { b: ['91790'], a: ['91810'], c: ['91800'], o: '90000' } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ bid: '90005', ask: '90015', last: '90010', open: '90000', timestamp: String(Math.floor(Date.now() / 1000)) }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    const first = await fetchLiveBtcUsdQuote({ bypassFreshCache: true });
+    assert.equal(first.mid, 90_000);
+
+    mode = 'coinbase_down';
+    const second = await fetchLiveBtcUsdQuote({ bypassFreshCache: true });
+    assert.equal(second.source, 'Bitstamp Spot (BTC/USD BBO)');
+    assert.equal(second.mid, 90_010);
+
+    // 2. Verify 2-tick live SL confirmation guard on active BTC SURE signal
+    const createdMs = Date.parse('2026-11-19T09:00:00.000Z');
+    await saveBtcSureSignal({
+      id: 'btc-sl-guard-1',
+      createdAt: new Date(createdMs).toISOString(),
+      direction: 'BUY',
+      spotPrice: 90_000,
+      confidencePct: 88,
+      combinedScore: 0.88,
+      setupScore: 88,
+      scoreCategory: 'STRONG SIGNAL',
+      adxValue: 26,
+      timeframes: ['1m', '5m', '15m', '1H'],
+      tradeLevels: {
+        referencePrice: 90_000,
+        atrValue: 200,
+        referenceTimeframe: '5m',
+        stopLoss: 89_400,
+        takeProfit1: 91_000,
+        takeProfit2: 91_000,
+        riskPoints: 600,
+        rewardRiskRatio1: '1 : 1.67',
+        rewardRiskRatio2: '1 : 1.67',
+        methodology: 'BTC SL Guard Test',
+      },
+      riskRewardRatio: '1 : 1.67',
+      summary: 'BTC BUY guard test',
+      checks: [],
+      status: 'ACTIVE',
+    });
+
+    // Single isolated SL tick must NOT immediately kill trade
+    const firstBreach = await checkAndCloseActiveBtcSignalAtPrice(89_380, createdMs + 10_000);
+    assert.equal(firstBreach, false);
+
+    // Rebounding back inside SL clears pending confirmation
+    const recoveredTick = await checkAndCloseActiveBtcSignalAtPrice(89_450, createdMs + 12_000);
+    assert.equal(recoveredTick, false);
+
+    // Two consecutive SL ticks confirm SL_HIT cleanly
+    assert.equal(await checkAndCloseActiveBtcSignalAtPrice(89_390, createdMs + 14_000), false);
+    assert.equal(await checkAndCloseActiveBtcSignalAtPrice(89_385, createdMs + 16_000), true);
+
+    const history = await listBtcSureSignals();
+    assert.equal(history[0].status, 'SL_HIT');
+  } finally {
+    globalThis.fetch = originalFetch;
+    __resetBtcMarketDataCachesForTest();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -5,6 +5,7 @@ import express from 'express';
 import path from 'node:path';
 import { ALL_TIMEFRAMES, type SelectedIndicatorConfig, type Timeframe } from './src/types/market.ts';
 import { INDICATOR_CATALOG } from './src/constants/indicators.ts';
+import { isGoldMarketWeekendClosed } from './src/utils/marketHours.ts';
 import { DataUnavailableError, NewsBlockedError, runFullAnalysis } from './server/analyzer.ts';
 import { computeChartOverlays, computeHourlySentiment24h, computeSupportResistance } from './server/indicators.ts';
 import { fetchCandles, fetchLiveXauUsdQuote, subscribeLiveQuotes } from './server/marketData.ts';
@@ -388,7 +389,21 @@ async function startServer() {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       let status = await getSureSignalStatus();
-      if (!status.tradeLocked && (forceRefresh || isSureStatusStaleForMinute(status))) {
+      const unavailableAgeMs = status.lastScannedAt
+        ? Date.now() - new Date(status.lastScannedAt).getTime()
+        : Number.POSITIVE_INFINITY;
+      const shouldRecoverUnavailable =
+        !isGoldMarketWeekendClosed() &&
+        status.marketState === 'UNAVAILABLE' &&
+        (!Number.isFinite(unavailableAgeMs) || unavailableAgeMs >= 15_000);
+      const shouldRecoverNews =
+        status.marketState === 'NO_SURE_SIGNAL' &&
+        status.checks.length === 0 &&
+        status.reason.toLowerCase().includes('news window cleared');
+      if (
+        !status.tradeLocked &&
+        (forceRefresh || shouldRecoverUnavailable || shouldRecoverNews || isSureStatusStaleForMinute(status))
+      ) {
         status = await runSureSignalScan({ forceRefresh });
       }
       res.json({ status: 'OK', sureStatus: status });
@@ -779,7 +794,14 @@ async function startServer() {
       const shouldRecoverUnavailable =
         status.marketState === 'UNAVAILABLE' &&
         (!Number.isFinite(unavailableAgeMs) || unavailableAgeMs >= 15_000);
-      if (!status.tradeLocked && (forceRefresh || shouldRecoverUnavailable || isBtcSureStatusStaleForMinute(status))) {
+      const shouldRecoverNews =
+        status.marketState === 'NO_SURE_SIGNAL' &&
+        status.checks.length === 0 &&
+        status.reason.toLowerCase().includes('news window cleared');
+      if (
+        !status.tradeLocked &&
+        (forceRefresh || shouldRecoverUnavailable || shouldRecoverNews || isBtcSureStatusStaleForMinute(status))
+      ) {
         status = await runBtcSureSignalScan({ forceRefresh });
       }
       res.json({ status: 'OK', sureStatus: status });

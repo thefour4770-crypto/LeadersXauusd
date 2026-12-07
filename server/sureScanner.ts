@@ -75,6 +75,7 @@ let quoteUnsubscribe: (() => void) | null = null;
 let inFlightScan: Promise<SureSignalScanStatus> | null = null;
 let outcomeCheckPromise: Promise<boolean> | null = null;
 let pendingOutcomeCheck: { price: number; nowMs: number } | null = null;
+let pendingSlConfirmation: { signalId: string; firstAtMs: number } | null = null;
 
 function scheduleFastRecoveryScan(delayMs = 20_000): void {
   if (unavailableRetryTimer !== null) return;
@@ -233,6 +234,7 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
   });
 
   if (updated) {
+    pendingSlConfirmation = null;
     const nextHistory = await listSureSignals();
     latestStatus = {
       ...latestStatus,
@@ -261,7 +263,10 @@ async function executeOutcomeCheckAtPrice(
 
   const history = await listSureSignals();
   const active = findActiveTrade(history);
-  if (!active) return false;
+  if (!active) {
+    pendingSlConfirmation = null;
+    return false;
+  }
 
   const hit = evaluateTickOutcome(
     active.direction,
@@ -270,7 +275,25 @@ async function executeOutcomeCheckAtPrice(
     active.tradeLevels.takeProfit1,
     price
   );
-  if (!hit) return false;
+  if (!hit) {
+    if (pendingSlConfirmation?.signalId === active.id) {
+      pendingSlConfirmation = null;
+    }
+    return false;
+  }
+
+  // Require 2 consecutive live SL-breaching ticks within 15s to prevent single-tick outlier spikes from stopping out active trades
+  if (hit.status === 'SL_HIT') {
+    const isConfirmedSecondTick =
+      pendingSlConfirmation != null &&
+      pendingSlConfirmation.signalId === active.id &&
+      nowMs - pendingSlConfirmation.firstAtMs <= 15_000;
+    if (!isConfirmedSecondTick) {
+      pendingSlConfirmation = { signalId: active.id, firstAtMs: nowMs };
+      return false;
+    }
+  }
+  pendingSlConfirmation = null;
 
   const closedAt = new Date(nowMs).toISOString();
   const createdMs = new Date(active.createdAt).getTime();
@@ -406,6 +429,8 @@ export async function getSureSignalStatus(): Promise<SureSignalScanStatus> {
       ? newsProtection?.safeFallbackActive
         ? `NEWS DATA UNVERIFIED — ${newsProtection.subtext}`
         : `HIGH IMPACT NEWS — TRADING PAUSED. Because High Impact News Coming (${newsProtection?.activeEvent?.title ?? 'USD Red Event'}).`
+      : !active && latestStatus.reason.startsWith('HIGH IMPACT NEWS')
+      ? 'High-impact news window cleared — resuming live XAU/USD SURE scanner.'
       : latestStatus.reason,
     history,
     stats: computeSureHistoryStats(history),
@@ -418,6 +443,9 @@ export async function getSureSignalStatus(): Promise<SureSignalScanStatus> {
 }
 
 export async function handleSureSignalDeleted(deletedId: string): Promise<SureSignalScanStatus> {
+  if (pendingSlConfirmation?.signalId === deletedId) {
+    pendingSlConfirmation = null;
+  }
   const wasActive = latestStatus.activeSignal?.id === deletedId;
   const status = await getSureSignalStatus();
   if (wasActive && !status.tradeLocked) {

@@ -249,8 +249,7 @@ export const SureSignalsView = memo(function SureSignalsView({
   const isMarketClosed =
     sureStatus?.monitoringMode !== 'REALTIME_SPOT_BBO' &&
     (isGoldMarketWeekendClosed() ||
-      Boolean(sureStatus?.reason?.toLowerCase().includes('market closed')) ||
-      (isFeedUnavailable && sureStatus?.monitoringMode === 'DELAYED_POLL'));
+      Boolean(sureStatus?.reason?.toLowerCase().includes('market closed')));
 
   const formattedLastScanTime = useMemo(() => {
     if (!sureStatus?.lastScannedAt) return null;

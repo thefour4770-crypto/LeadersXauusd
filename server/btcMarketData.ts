@@ -445,9 +445,26 @@ export async function fetchLiveBtcUsdQuote(options?: { bypassFreshCache?: boolea
   inFlightBtcQuotePromise = (async () => {
     const fetchers = [fetchCoinbaseQuote, fetchKrakenQuote, fetchBitstampQuote];
     let lastError = 'All BTC/USD Spot BBO feeds failed';
-    for (const fetcher of fetchers) {
+    for (let i = 0; i < fetchers.length; i++) {
+      const fetcher = fetchers[i];
       try {
         const quote = await fetcher();
+        if (quote.mid <= 0 || quote.spread < 0 || quote.spread > quote.mid * 0.015) {
+          lastError = `Rejected abnormal spread tick from ${quote.source} ($${quote.spread.toFixed(2)})`;
+          continue;
+        }
+        if (
+          i > 0 &&
+          lastSuccessfulBtcQuote &&
+          now - lastSuccessfulBtcQuote.timestamp < 30_000 &&
+          lastSuccessfulBtcQuote.mid > 0
+        ) {
+          const jumpPct = Math.abs(quote.mid - lastSuccessfulBtcQuote.mid) / lastSuccessfulBtcQuote.mid;
+          if (jumpPct > 0.0065) {
+            lastError = `Rejected cross-exchange fallback spike from ${quote.source} (${(jumpPct * 100).toFixed(2)}% jump)`;
+            continue;
+          }
+        }
         lastSuccessfulBtcQuote = quote;
         recordBtcLiveSpotQuoteBar(quote);
         notifyBtcQuoteListeners(quote);

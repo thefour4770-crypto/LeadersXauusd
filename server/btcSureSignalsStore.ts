@@ -21,15 +21,52 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+function isValidBtcSureSignalRecord(entry: unknown): entry is SureSignalEntry {
+  if (!entry || typeof entry !== 'object') return false;
+  const candidate = entry as Partial<SureSignalEntry>;
+  if (typeof candidate.id !== 'string' || !candidate.id.trim()) return false;
+  if (typeof candidate.createdAt !== 'string' || !candidate.createdAt.trim()) return false;
+  if (candidate.direction !== 'BUY' && candidate.direction !== 'SELL') return false;
+  if (
+    candidate.status !== 'ACTIVE' &&
+    candidate.status !== 'TP_HIT' &&
+    candidate.status !== 'SL_HIT' &&
+    candidate.status !== 'AMBIGUOUS'
+  ) {
+    return false;
+  }
+  const tl = candidate.tradeLevels;
+  if (
+    !tl ||
+    typeof tl !== 'object' ||
+    !Number.isFinite(tl.referencePrice) ||
+    !Number.isFinite(tl.stopLoss) ||
+    !Number.isFinite(tl.takeProfit1)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function normalizeEntry(entry: SureSignalEntry): SureSignalEntry {
+  const normalized: SureSignalEntry = { ...entry };
+  if (normalized.closedAt && (normalized.durationMs == null || !Number.isFinite(normalized.durationMs))) {
+    const startMs = Date.parse(normalized.createdAt);
+    const endMs = Date.parse(normalized.closedAt);
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      normalized.durationMs = endMs - startMs;
+    }
+  }
+  return normalized;
+}
+
 async function ensureStoreFile(): Promise<SureSignalEntry[]> {
   await fs.mkdir(path.dirname(btcSureSignalsFile), { recursive: true });
   try {
     const raw = await fs.readFile(btcSureSignalsFile, 'utf8');
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return (parsed as SureSignalEntry[]).filter(
-        (item) => item && typeof item.id === 'string' && typeof item.createdAt === 'string'
-      );
+      return parsed.filter(isValidBtcSureSignalRecord).map(normalizeEntry);
     }
   } catch {
     // Missing or corrupt file initialized cleanly below
@@ -40,9 +77,14 @@ async function ensureStoreFile(): Promise<SureSignalEntry[]> {
 
 async function writeAtomic(entries: SureSignalEntry[]): Promise<void> {
   await fs.mkdir(path.dirname(btcSureSignalsFile), { recursive: true });
-  const tmpFile = `${btcSureSignalsFile}.tmp`;
-  await fs.writeFile(tmpFile, JSON.stringify(entries, null, 2), 'utf8');
-  await fs.rename(tmpFile, btcSureSignalsFile);
+  const tmpFile = `${btcSureSignalsFile}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+  try {
+    await fs.writeFile(tmpFile, JSON.stringify(entries, null, 2), 'utf8');
+    await fs.rename(tmpFile, btcSureSignalsFile);
+  } catch (err) {
+    await fs.unlink(tmpFile).catch(() => {});
+    throw err;
+  }
 }
 
 function parseRewardRatioNumber(rrText: string): number | null {
@@ -57,10 +99,11 @@ export function computeBtcSureHistoryStats(entries: SureSignalEntry[]): SureHist
   const slHits = entries.filter((e) => e.status === 'SL_HIT').length;
   const ambiguousOutcomes = entries.filter((e) => e.status === 'AMBIGUOUS').length;
   const activeSignals = entries.filter((e) => e.status === 'ACTIVE').length;
+  const completed = entries.filter((e) => e.status !== 'ACTIVE');
   const decided = tpHits + slHits;
   const winRatePct = decided > 0 ? Number(((tpHits / decided) * 100).toFixed(1)) : null;
 
-  const rrValues = entries
+  const rrValues = completed
     .map((e) => parseRewardRatioNumber(e.riskRewardRatio))
     .filter((v): v is number => v !== null);
   const avgRiskReward =
@@ -68,7 +111,7 @@ export function computeBtcSureHistoryStats(entries: SureSignalEntry[]): SureHist
       ? Number((rrValues.reduce((sum, v) => sum + v, 0) / rrValues.length).toFixed(2))
       : null;
 
-  const durations = entries
+  const durations = completed
     .map((e) => e.durationMs)
     .filter((d): d is number => typeof d === 'number' && Number.isFinite(d) && d >= 0);
   const avgDurationMs =
@@ -77,7 +120,7 @@ export function computeBtcSureHistoryStats(entries: SureSignalEntry[]): SureHist
       : null;
 
   const netPnlPoints = Number(
-    entries
+    completed
       .reduce((sum, e) => {
         if (typeof e.pnlPoints === 'number' && Number.isFinite(e.pnlPoints)) {
           return sum + e.pnlPoints;
@@ -88,7 +131,7 @@ export function computeBtcSureHistoryStats(entries: SureSignalEntry[]): SureHist
   );
 
   return {
-    totalSignals: entries.length,
+    totalSignals: completed.length,
     tpHits,
     slHits,
     ambiguousOutcomes,
@@ -112,22 +155,26 @@ export async function listBtcSureSignals(): Promise<SureSignalEntry[]> {
 export async function saveBtcSureSignal(
   entry: SureSignalEntry
 ): Promise<{ saved: boolean; entry: SureSignalEntry; activeConflict?: SureSignalEntry }> {
+  if (!isValidBtcSureSignalRecord(entry)) {
+    throw new Error('Refusing to save invalid BTC/USD SURE signal entry');
+  }
   return withLock(async () => {
     const entries = await ensureStoreFile();
     const sorted = [...entries].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
+    const normalized = normalizeEntry(entry);
 
-    if (entry.status === 'ACTIVE') {
+    if (normalized.status === 'ACTIVE') {
       const existingActive = sorted.find((e) => e.status === 'ACTIVE');
       if (existingActive) {
         return { saved: false, entry: existingActive, activeConflict: existingActive };
       }
     }
 
-    const updated = [entry, ...sorted.filter((e) => e.id !== entry.id)].slice(0, MAX_SURE_SIGNALS);
+    const updated = [normalized, ...sorted.filter((e) => e.id !== normalized.id)].slice(0, MAX_SURE_SIGNALS);
     await writeAtomic(updated);
-    return { saved: true, entry };
+    return { saved: true, entry: normalized };
   });
 }
 
@@ -137,13 +184,16 @@ export async function updateBtcSureSignal(
 ): Promise<SureSignalEntry | null> {
   return withLock(async () => {
     const entries = await ensureStoreFile();
-    let updatedItem: SureSignalEntry | null = null;
-    const next = entries.map((item) => {
-      if (item.id !== id) return item;
-      updatedItem = { ...item, ...patch };
-      return updatedItem;
-    });
-    if (!updatedItem) return null;
+    const idx = entries.findIndex((item) => item.id === id);
+    if (idx === -1) return null;
+
+    // Completed BTC SURE signals are immutable and cannot be overwritten
+    if (entries[idx].status !== 'ACTIVE') {
+      return entries[idx];
+    }
+
+    const updatedItem = normalizeEntry({ ...entries[idx], ...patch });
+    const next = entries.map((item, i) => (i === idx ? updatedItem : item));
     await writeAtomic(next);
     return updatedItem;
   });
