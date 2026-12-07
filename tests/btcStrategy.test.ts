@@ -32,6 +32,15 @@ import {
   updateBtcSureSignal,
 } from '../server/btcSureSignalsStore.ts';
 import {
+  __resetBtcMarketDataCachesForTest,
+  fetchBtcCandles,
+  validateBtcCandleSeriesIntegrity,
+} from '../server/btcMarketData.ts';
+import {
+  normalizeCandlesForNewsStability,
+  normalizeQuoteForNewsStability,
+} from '../server/btcAnalyzer.ts';
+import {
   getNextBtcUtcMinuteScanMs,
   isBtcSureStatusStaleForMinute,
 } from '../server/btcSureScanner.ts';
@@ -555,4 +564,107 @@ test('BTC UTC minute scan alignment helpers handle minute boundaries accurately'
     ),
     false
   );
+});
+
+test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-stale candle feeds', async () => {
+  __resetBtcMarketDataCachesForTest();
+  const originalFetch = globalThis.fetch;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const currentMinSec = Math.floor(nowSec / 60) * 60;
+
+  const makeKrakenRows = (endSec: number) =>
+    Array.from({ length: 40 }, (_, i) => {
+      const t = endSec - (39 - i) * 60;
+      const p = 46_000 + i * 2;
+      return [t, String(p), String(p + 15), String(p - 15), String(p + 5), String(p), '12.5', 40];
+    });
+
+  const makeCoinbaseStaleRows = () =>
+    Array.from({ length: 40 }, (_, i) => {
+      const t = currentMinSec - 360 - (39 - i) * 60; // 6m stale
+      const p = 46_000 + i * 2;
+      return [t, p - 15, p + 15, p, p + 5, 10.5];
+    });
+
+  const makeBitstampLiveRows = () =>
+    Array.from({ length: 40 }, (_, i) => {
+      const t = currentMinSec - (39 - i) * 60;
+      const p = 46_010 + i * 2;
+      return {
+        timestamp: String(t),
+        open: String(p),
+        high: String(p + 12),
+        low: String(p - 12),
+        close: String(p + 4),
+        volume: '8.2',
+      };
+    });
+
+  try {
+    // Case 1: Kraken is stale (5m old) and Bitstamp is fresh -> skips stale Kraken, returns live Bitstamp
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('api.kraken.com')) {
+        return new Response(
+          JSON.stringify({ error: [], result: { XXBTZUSD: makeKrakenRows(currentMinSec - 360), last: 1 } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('bitstamp.net')) {
+        return new Response(
+          JSON.stringify({ data: { ohlc: makeBitstampLiveRows() } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify(makeCoinbaseStaleRows()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const dsBitstamp = await fetchBtcCandles('1m');
+    assert.equal(dsBitstamp.candleSource, 'Bitstamp Spot (BTC/USD)');
+    assert.equal(dsBitstamp.freshness, 'LIVE');
+    const integrity1 = validateBtcCandleSeriesIntegrity(dsBitstamp.candles, '1m', nowSec, 240);
+    assert.equal(integrity1.valid, true, integrity1.staleReason ?? '');
+
+    // Case 2: Fresh reset -> Kraken live should win on first request
+    __resetBtcMarketDataCachesForTest();
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('api.kraken.com')) {
+        return new Response(
+          JSON.stringify({ error: [], result: { XXBTZUSD: makeKrakenRows(currentMinSec), last: 1 } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('unexpected', { status: 500 });
+    }) as typeof fetch;
+
+    const dsKraken = await fetchBtcCandles('1m');
+    assert.equal(dsKraken.candleSource, 'Kraken Spot (XBT/USD)');
+    assert.equal(dsKraken.freshness, 'LIVE');
+    const integrity2 = validateBtcCandleSeriesIntegrity(dsKraken.candles, '1m', nowSec, 240);
+    assert.equal(integrity2.valid, true, integrity2.staleReason ?? '');
+  } finally {
+    globalThis.fetch = originalFetch;
+    __resetBtcMarketDataCachesForTest();
+  }
+});
+
+test('BTC news stability normalization scales quote spread and candles proportionally', () => {
+  const quote = makeBtcQuote(70_000, SATURDAY_UTC_MS); // spread $12 => 0.0171% => $0.60 at $3500 scale
+  const normQuote = normalizeQuoteForNewsStability(quote);
+  assert.ok(normQuote);
+  assert.equal(normQuote.spread, 0.6);
+
+  const rawCandles: Candle[] = [
+    { time: SATURDAY_UTC_SEC - 60, open: 70_000, high: 70_140, low: 69_930, close: 70_070, volume: 10 },
+  ];
+  const normCandles = normalizeCandlesForNewsStability(rawCandles, quote);
+  assert.ok(normCandles && normCandles.length === 1);
+  assert.equal(normCandles[0].open, 3500);
+  assert.equal(normCandles[0].high, 3507);
+  assert.equal(normCandles[0].low, 3496.5);
+  assert.equal(normCandles[0].close, 3503.5);
 });

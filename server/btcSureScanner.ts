@@ -11,7 +11,11 @@ import type {
   SureSignalScanStatus,
   SureSignalStatus,
 } from '../src/types/market.ts';
-import { fetchBtcStrategyDatasets, normalizeQuoteForNewsStability } from './btcAnalyzer.ts';
+import {
+  fetchBtcStrategyDatasets,
+  normalizeCandlesForNewsStability,
+  normalizeQuoteForNewsStability,
+} from './btcAnalyzer.ts';
 import {
   fetchBtcCandles,
   fetchLiveBtcUsdQuote,
@@ -367,11 +371,24 @@ export async function getBtcSureSignalStatus(): Promise<SureSignalScanStatus> {
   }
 
   const spotlight = pickSpotlightSignal(history);
+  let newsCandles5m: Candle[] | null = null;
+  let newsCandles1m: Candle[] | null = null;
+  if (!IS_TEST_ENV) {
+    const [ds5m, ds1m] = await Promise.all([
+      fetchBtcCandles('5m').catch(() => null),
+      fetchBtcCandles('1m').catch(() => null),
+    ]);
+    newsCandles5m = normalizeCandlesForNewsStability(ds5m?.candles, quote);
+    newsCandles1m = normalizeCandlesForNewsStability(ds1m?.candles, quote);
+  }
+
   const newsProtection = IS_TEST_ENV
     ? null
-    : await evaluateCurrentNewsProtection({ quote: normalizeQuoteForNewsStability(quote) }).catch(
-        () => null
-      );
+    : await evaluateCurrentNewsProtection({
+        quote: normalizeQuoteForNewsStability(quote),
+        candles5m: newsCandles5m,
+        candles1m: newsCandles1m,
+      }).catch(() => null);
 
   const isNewsBlocked = newsProtection?.blocked === true;
 
@@ -451,8 +468,14 @@ export async function runBtcSureSignalScan(_options?: {
       const preHistory = await listBtcSureSignals();
       const lockedTrade = findActiveTrade(preHistory);
       if (lockedTrade) {
+        const [ds5m, ds1m] = await Promise.all([
+          fetchBtcCandles('5m').catch(() => null),
+          fetchBtcCandles('1m').catch(() => null),
+        ]);
         const lockedNewsProtection = await evaluateCurrentNewsProtection({
           quote: normalizeQuoteForNewsStability(quote),
+          candles5m: normalizeCandlesForNewsStability(ds5m?.candles, quote),
+          candles1m: normalizeCandlesForNewsStability(ds1m?.candles, quote),
         }).catch(() => null);
         const lockedNewsBlocked = lockedNewsProtection?.blocked === true;
         latestStatus = {
@@ -504,8 +527,8 @@ export async function runBtcSureSignalScan(_options?: {
 
       const newsProtection = await evaluateCurrentNewsProtection({
         quote: normalizeQuoteForNewsStability(quote),
-        candles5m: datasets.tf5m.candles,
-        candles1m: datasets.tf1m.candles,
+        candles5m: normalizeCandlesForNewsStability(datasets.tf5m.candles, quote),
+        candles1m: normalizeCandlesForNewsStability(datasets.tf1m.candles, quote),
         nowMs: scanStartedMs,
       });
 

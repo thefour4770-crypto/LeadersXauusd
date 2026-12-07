@@ -82,6 +82,23 @@ export function normalizeQuoteForNewsStability(quote: MarketQuote | null): Marke
   };
 }
 
+export function normalizeCandlesForNewsStability(
+  candles: Candle[] | null | undefined,
+  quote: MarketQuote | null
+): Candle[] | null {
+  if (!candles || candles.length === 0) return null;
+  const refMid = quote && quote.mid > 0 ? quote.mid : candles[candles.length - 1]?.close ?? 0;
+  if (!Number.isFinite(refMid) || refMid <= 0) return null;
+  const scale = 3_500 / refMid;
+  return candles.map((c) => ({
+    ...c,
+    open: Number((c.open * scale).toFixed(3)),
+    high: Number((c.high * scale).toFixed(3)),
+    low: Number((c.low * scale).toFixed(3)),
+    close: Number((c.close * scale).toFixed(3)),
+  }));
+}
+
 function classifyScore(score: number): SignalClassification {
   if (score >= 0.14) return 'BUY';
   if (score <= -0.14) return 'SELL';
@@ -245,8 +262,8 @@ export async function runFullBtcAnalysis(
 
   const newsProtection = await evaluateCurrentNewsProtection({
     quote: normalizeQuoteForNewsStability(quote),
-    candles5m: strategyDatasets.tf5m.candles,
-    candles1m: strategyDatasets.tf1m.candles,
+    candles5m: normalizeCandlesForNewsStability(strategyDatasets.tf5m.candles, quote),
+    candles1m: normalizeCandlesForNewsStability(strategyDatasets.tf1m.candles, quote),
   });
 
   if (newsProtection.blocked) {

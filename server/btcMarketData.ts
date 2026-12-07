@@ -80,20 +80,26 @@ let btcDiskSaveTimer: NodeJS.Timeout | null = null;
 let recordedBtcSpot1mMap = new Map<number, Candle>();
 let recordedBtcSpot1mLoaded = false;
 let btcSpot1mSaveTimer: NodeJS.Timeout | null = null;
+let cachedCoinbaseOpen24h: { value: number; fetchedAt: number } | null = null;
+let skipDiskPersistenceForTest = false;
+
+const COINBASE_STATS_CACHE_MS = 300_000;
 
 export function __resetBtcMarketDataCachesForTest(): void {
+  skipDiskPersistenceForTest = true;
   btcCandleCache.clear();
   inFlightBtcCandlePromises.clear();
   lastSuccessfulBtcQuote = null;
   inFlightBtcQuotePromise = null;
   lastRecordedBtcSpotBarTimeSec = 0;
-  btcCandleDiskHydrated = false;
+  btcCandleDiskHydrated = true;
+  cachedCoinbaseOpen24h = null;
   if (btcDiskSaveTimer) {
     clearTimeout(btcDiskSaveTimer);
     btcDiskSaveTimer = null;
   }
   recordedBtcSpot1mMap.clear();
-  recordedBtcSpot1mLoaded = false;
+  recordedBtcSpot1mLoaded = true;
   if (btcSpot1mSaveTimer) {
     clearTimeout(btcSpot1mSaveTimer);
     btcSpot1mSaveTimer = null;
@@ -171,14 +177,23 @@ function getPreviousUtcMidnightTsSec(nowMs = Date.now()): number {
 }
 
 async function fetchCoinbaseStatsOpen(): Promise<number | undefined> {
+  const now = Date.now();
+  if (cachedCoinbaseOpen24h && now - cachedCoinbaseOpen24h.fetchedAt < COINBASE_STATS_CACHE_MS) {
+    return cachedCoinbaseOpen24h.value;
+  }
   try {
     const raw = (await fetchJsonWithTimeout('https://api.exchange.coinbase.com/products/BTC-USD/stats', 6_000)) as {
       open?: unknown;
     };
     const open = toFiniteNumber(raw?.open);
-    return isSaneBtcPrice(open) ? Number(open.toFixed(2)) : undefined;
+    if (isSaneBtcPrice(open)) {
+      const cleanOpen = Number(open.toFixed(2));
+      cachedCoinbaseOpen24h = { value: cleanOpen, fetchedAt: now };
+      return cleanOpen;
+    }
+    return cachedCoinbaseOpen24h?.value;
   } catch {
-    return undefined;
+    return cachedCoinbaseOpen24h?.value;
   }
 }
 
@@ -208,7 +223,7 @@ async function fetchCoinbaseQuote(): Promise<MarketQuote> {
   const spread = Number((cleanAsk - cleanBid).toFixed(2));
   const parsedTime = typeof ticker?.time === 'string' ? Date.parse(ticker.time) : NaN;
   const nowMs = Date.now();
-  const timestamp = Number.isFinite(parsedTime) && Math.abs(nowMs - parsedTime) < 120_000 ? parsedTime : nowMs;
+  const timestamp = Number.isFinite(parsedTime) && Math.abs(nowMs - parsedTime) < 60_000 ? parsedTime : nowMs;
   const previousClose = open24h ?? lastSuccessfulBtcQuote?.previousClose;
   const changeAbs = previousClose != null ? Number((mid - previousClose).toFixed(2)) : undefined;
   const changePct =
@@ -301,7 +316,7 @@ async function fetchBitstampQuote(): Promise<MarketQuote> {
   const rawTs = toFiniteNumber(json?.timestamp);
   const parsedTsMs = rawTs != null ? rawTs * 1000 : Date.now();
   const nowMs = Date.now();
-  const timestamp = Math.abs(nowMs - parsedTsMs) < 120_000 ? parsedTsMs : nowMs;
+  const timestamp = Math.abs(nowMs - parsedTsMs) < 60_000 ? parsedTsMs : nowMs;
   const previousClose = isSaneBtcPrice(openPrice) ? Number(openPrice.toFixed(2)) : lastSuccessfulBtcQuote?.previousClose;
   const changeAbs = previousClose != null ? Number((mid - previousClose).toFixed(2)) : undefined;
   const changePct =
@@ -329,7 +344,7 @@ function normalizeRecordedBtcSpotMap(): Candle[] {
 }
 
 async function ensureBtcSpot1mLoaded(): Promise<void> {
-  if (recordedBtcSpot1mLoaded) return;
+  if (skipDiskPersistenceForTest || recordedBtcSpot1mLoaded) return;
   recordedBtcSpot1mLoaded = true;
   try {
     const raw = await fs.readFile(BTC_LIVE_SPOT_1M_FILE, 'utf8');
@@ -349,7 +364,7 @@ async function ensureBtcSpot1mLoaded(): Promise<void> {
 }
 
 function scheduleBtcSpot1mPersist(): void {
-  if (btcSpot1mSaveTimer) return;
+  if (skipDiskPersistenceForTest || btcSpot1mSaveTimer) return;
   btcSpot1mSaveTimer = setTimeout(async () => {
     btcSpot1mSaveTimer = null;
     try {
@@ -501,9 +516,10 @@ function buildCandleDataset(
   const nonZeroVolumeRatio = clean.length > 0 ? Number((nonZeroCount / clean.length).toFixed(3)) : 0;
   const hasExchangeVolume = nonZeroVolumeRatio >= 0.4;
 
+  const maxLiveAgeMs = Math.max(180_000, tfSec * 3 * 1000);
   const freshness: FreshnessStatus =
     freshnessOverride ??
-    (clean.length >= 20 && Date.now() - latestTimestamp <= Math.max(300_000, tfSec * 3 * 1000)
+    (clean.length >= 20 && Date.now() - latestTimestamp <= maxLiveAgeMs
       ? 'LIVE'
       : 'DELAYED');
 
@@ -685,7 +701,7 @@ function aggregate15mTo30mOr1HTo4H(base: Candle[], tf: '30m' | '4H', sourceName:
 }
 
 async function hydrateBtcDiskCacheOnce(): Promise<void> {
-  if (btcCandleDiskHydrated) return;
+  if (skipDiskPersistenceForTest || btcCandleDiskHydrated) return;
   btcCandleDiskHydrated = true;
   try {
     const raw = await fs.readFile(BTC_CANDLE_CACHE_FILE, 'utf8');
@@ -693,6 +709,8 @@ async function hydrateBtcDiskCacheOnce(): Promise<void> {
     if (!parsed || typeof parsed !== 'object') return;
     const now = Date.now();
     for (const [tfKey, entry] of Object.entries(parsed)) {
+      const tfSec = BTC_TIMEFRAME_SECONDS[tfKey as Timeframe];
+      if (!tfSec) continue;
       if (
         entry?.dataset &&
         Array.isArray(entry.dataset.candles) &&
@@ -700,7 +718,14 @@ async function hydrateBtcDiskCacheOnce(): Promise<void> {
         typeof entry.cachedAt === 'number' &&
         now - entry.cachedAt <= BTC_DISK_CACHE_MAX_AGE_MS
       ) {
-        btcCandleCache.set(tfKey as Timeframe, entry);
+        const isStaleDiskBar =
+          now - entry.dataset.latestTimestamp > Math.max(180_000, tfSec * 3 * 1000);
+        btcCandleCache.set(tfKey as Timeframe, {
+          cachedAt: entry.cachedAt,
+          dataset: isStaleDiskBar
+            ? { ...entry.dataset, freshness: 'DELAYED' }
+            : entry.dataset,
+        });
       }
     }
   } catch {
@@ -709,7 +734,7 @@ async function hydrateBtcDiskCacheOnce(): Promise<void> {
 }
 
 function scheduleBtcCandleDiskSave(): void {
-  if (btcDiskSaveTimer) return;
+  if (skipDiskPersistenceForTest || btcDiskSaveTimer) return;
   btcDiskSaveTimer = setTimeout(async () => {
     btcDiskSaveTimer = null;
     try {
@@ -732,13 +757,50 @@ function scheduleBtcCandleDiskSave(): void {
   btcDiskSaveTimer.unref?.();
 }
 
+function getCandleDatasetAgeSec(dataset: CandleDataset, nowSec = Math.floor(Date.now() / 1000)): number {
+  const last = dataset.candles[dataset.candles.length - 1];
+  if (!last) return Number.POSITIVE_INFINITY;
+  const tfSec = BTC_TIMEFRAME_SECONDS[dataset.timeframe];
+  return Math.max(0, nowSec - (last.time + tfSec));
+}
+
+function stitchRecordedSpot1mTail(dataset: CandleDataset, nowSec = Math.floor(Date.now() / 1000)): CandleDataset {
+  if (dataset.timeframe !== '1m' || dataset.candles.length === 0) return dataset;
+  const ageSec = getCandleDatasetAgeSec(dataset, nowSec);
+  if (ageSec <= 90 || recordedBtcSpot1mMap.size === 0) return dataset;
+
+  const lastExchangeBar = dataset.candles[dataset.candles.length - 1];
+  const newerRecorded = normalizeRecordedBtcSpotMap().filter((bar) => bar.time > lastExchangeBar.time);
+  if (newerRecorded.length === 0) return dataset;
+
+  const stitched = [...dataset.candles];
+  let prevTime = lastExchangeBar.time;
+  for (const bar of newerRecorded) {
+    // Only stitch contiguous recent BBO 1m bars within a 10-minute window (preserve original exchange bars)
+    if (bar.time - prevTime > 600) break;
+    stitched.push(bar);
+    prevTime = bar.time;
+  }
+
+  if (stitched.length === dataset.candles.length) {
+    return dataset;
+  }
+  return buildCandleDataset('1m', `${dataset.candleSource} + Live BBO Tail`, stitched);
+}
+
 export async function fetchBtcCandles(timeframe: Timeframe): Promise<CandleDataset> {
   await hydrateBtcDiskCacheOnce();
   await ensureBtcSpot1mLoaded();
 
+  const tfSec = BTC_TIMEFRAME_SECONDS[timeframe];
+  const maxCachedBarAgeMs = Math.max(180_000, tfSec * 2 * 1000);
   const cached = btcCandleCache.get(timeframe);
   const ttl = BTC_CANDLE_CACHE_TTL_MS[timeframe];
-  if (cached && Date.now() - cached.cachedAt <= ttl) {
+  if (
+    cached &&
+    Date.now() - cached.cachedAt <= ttl &&
+    Date.now() - cached.dataset.latestTimestamp <= maxCachedBarAgeMs
+  ) {
     return cached.dataset;
   }
 
@@ -773,31 +835,49 @@ export async function fetchBtcCandles(timeframe: Timeframe): Promise<CandleDatas
         () => fetchWeeklyAggregatedFromCoinbase()
       );
     } else {
+      // Kraken and Bitstamp return up-to-date forming + closed bars; keep Coinbase as tertiary fallback
       candidates.push(
-        () => fetchCoinbaseCandles(timeframe),
         () => fetchKrakenCandles(timeframe),
-        () => fetchBitstampCandles(timeframe)
+        () => fetchBitstampCandles(timeframe),
+        () => fetchCoinbaseCandles(timeframe)
       );
     }
 
+    const maxAcceptableLagSec = timeframe === '1m' ? 120 : Math.max(150, tfSec * 2);
+    let bestCandidate: { ds: CandleDataset; ageSec: number } | null = null;
     let lastErr: unknown;
+
     for (const loader of candidates) {
       try {
-        const ds = await loader();
-        if (timeframe === '1m') {
-          for (const bar of ds.candles.slice(-120)) {
-            if (!recordedBtcSpot1mMap.has(bar.time)) {
-              recordedBtcSpot1mMap.set(bar.time, bar);
-            }
-          }
-          scheduleBtcSpot1mPersist();
+        const rawDs = await loader();
+        const nowSec = Math.floor(Date.now() / 1000);
+        const ds = timeframe === '1m' ? stitchRecordedSpot1mTail(rawDs, nowSec) : rawDs;
+        const ageSec = getCandleDatasetAgeSec(ds, nowSec);
+
+        if (!bestCandidate || ageSec < bestCandidate.ageSec) {
+          bestCandidate = { ds, ageSec };
         }
-        btcCandleCache.set(timeframe, { dataset: ds, cachedAt: Date.now() });
-        scheduleBtcCandleDiskSave();
-        return ds;
+        if (ageSec <= maxAcceptableLagSec) {
+          break;
+        }
       } catch (err) {
         lastErr = err;
       }
+    }
+
+    if (bestCandidate) {
+      const ds = bestCandidate.ds;
+      if (timeframe === '1m') {
+        for (const bar of ds.candles.slice(-120)) {
+          if (!recordedBtcSpot1mMap.has(bar.time)) {
+            recordedBtcSpot1mMap.set(bar.time, bar);
+          }
+        }
+        scheduleBtcSpot1mPersist();
+      }
+      btcCandleCache.set(timeframe, { dataset: ds, cachedAt: Date.now() });
+      scheduleBtcCandleDiskSave();
+      return ds;
     }
 
     if (cached && cached.dataset.candles.length >= 20) {

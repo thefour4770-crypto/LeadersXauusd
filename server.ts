@@ -35,6 +35,7 @@ import {
 import {
   BtcDataUnavailableError,
   BtcNewsBlockedError,
+  normalizeCandlesForNewsStability,
   normalizeQuoteForNewsStability,
   runFullBtcAnalysis,
 } from './server/btcAnalyzer.ts';
@@ -582,12 +583,21 @@ async function startServer() {
       res.write(`event: news_status\ndata: ${JSON.stringify(evt)}\n\n`);
     });
 
-    void fetchLiveBtcUsdQuote().then((q) => {
-      if (q.freshness !== 'UNAVAILABLE') {
-        sendQuote(q);
-      }
-      return evaluateCurrentNewsProtection({ quote: normalizeQuoteForNewsStability(q) });
-    })
+    void Promise.all([
+      fetchLiveBtcUsdQuote(),
+      fetchBtcCandles('5m').catch(() => null),
+      fetchBtcCandles('1m').catch(() => null),
+    ])
+      .then(([q, ds5m, ds1m]) => {
+        if (q.freshness !== 'UNAVAILABLE') {
+          sendQuote(q);
+        }
+        return evaluateCurrentNewsProtection({
+          quote: normalizeQuoteForNewsStability(q),
+          candles5m: normalizeCandlesForNewsStability(ds5m?.candles, q),
+          candles1m: normalizeCandlesForNewsStability(ds1m?.candles, q),
+        });
+      })
       .then((protection) => {
         if (!res.writableEnded) {
           res.write(`event: news_status\ndata: ${JSON.stringify({ type: 'news_status', protection })}\n\n`);
@@ -763,7 +773,13 @@ async function startServer() {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       let status = await getBtcSureSignalStatus();
-      if (!status.tradeLocked && (forceRefresh || isBtcSureStatusStaleForMinute(status))) {
+      const unavailableAgeMs = status.lastScannedAt
+        ? Date.now() - new Date(status.lastScannedAt).getTime()
+        : Number.POSITIVE_INFINITY;
+      const shouldRecoverUnavailable =
+        status.marketState === 'UNAVAILABLE' &&
+        (!Number.isFinite(unavailableAgeMs) || unavailableAgeMs >= 15_000);
+      if (!status.tradeLocked && (forceRefresh || shouldRecoverUnavailable || isBtcSureStatusStaleForMinute(status))) {
         status = await runBtcSureSignalScan({ forceRefresh });
       }
       res.json({ status: 'OK', sureStatus: status });
