@@ -1367,9 +1367,23 @@ export function evaluateStrictMultiTimeframeStrategy(
   const climaxExhausted1H = mode === 'SURE' && emaDist1HInAtr > 3.8;
 
   const emaFastBull1H =
-    ema9_1H != null && ema21_1H != null && price1H > ema9_1H && ema9_1H > ema21_1H;
+    ema9_1H != null &&
+    ema21_1H != null &&
+    price1H > ema9_1H &&
+    (ema9_1H > ema21_1H ||
+      (ema9Prev_1H != null &&
+        ema9_1H > ema9Prev_1H &&
+        price1H > ema21_1H &&
+        (sma20_1H == null || price1H > sma20_1H)));
   const emaFastBear1H =
-    ema9_1H != null && ema21_1H != null && price1H < ema9_1H && ema9_1H < ema21_1H;
+    ema9_1H != null &&
+    ema21_1H != null &&
+    price1H < ema9_1H &&
+    (ema9_1H < ema21_1H ||
+      (ema9Prev_1H != null &&
+        ema9_1H < ema9Prev_1H &&
+        price1H < ema21_1H &&
+        (sma20_1H == null || price1H < sma20_1H)));
   const emaBull1H =
     ema9_1H != null && ema21_1H != null && ema50_1H != null && price1H > ema21_1H && ema9_1H > ema21_1H && ema21_1H >= ema50_1H;
   const emaBear1H =
@@ -1401,12 +1415,43 @@ export function evaluateStrictMultiTimeframeStrategy(
   const longTermBull1H = (ema200_1H == null || price1H > ema200_1H) && (sma200_1H == null || price1H > sma200_1H);
   const longTermBear1H = (ema200_1H == null || price1H < ema200_1H) && (sma200_1H == null || price1H < sma200_1H);
 
+  const diSpreadBull1H = plusDI1H != null && minusDI1H != null ? plusDI1H - minusDI1H : -999;
+  const diSpreadBear1H = plusDI1H != null && minusDI1H != null ? minusDI1H - plusDI1H : -999;
+  const stackPullbackBull1H =
+    ema9_1H != null &&
+    ema21_1H != null &&
+    ema50_1H != null &&
+    sma20_1H != null &&
+    sma50_1H != null &&
+    ema9_1H > ema21_1H &&
+    ema21_1H >= ema50_1H &&
+    sma20_1H >= sma50_1H &&
+    price1H > ema50_1H &&
+    price1H >= ema21_1H - (atr1H ?? 8) * 0.45 &&
+    stDir1H > 0 &&
+    diSpreadBull1H >= 4.0;
+  const stackPullbackBear1H =
+    ema9_1H != null &&
+    ema21_1H != null &&
+    ema50_1H != null &&
+    sma20_1H != null &&
+    sma50_1H != null &&
+    ema9_1H < ema21_1H &&
+    ema21_1H <= ema50_1H &&
+    sma20_1H <= sma50_1H &&
+    price1H < ema50_1H &&
+    price1H <= ema21_1H + (atr1H ?? 8) * 0.45 &&
+    stDir1H < 0 &&
+    diSpreadBear1H >= 4.0;
+
   // Deduplicated Trend Cluster for 1H: Supertrend + MA alignment OR dual EMA+SMA stack OR clean all-4-MA breakout/breakdown
   const bullCluster1H =
+    stackPullbackBull1H ||
     ((emaBull1H || smaBull1H || emaFastBull1H) && stDir1H > 0) ||
     (emaBull1H && smaBull1H) ||
     maBreakoutBull1H;
   const bearCluster1H =
+    stackPullbackBear1H ||
     ((emaBear1H || smaBear1H || emaFastBear1H) && stDir1H < 0) ||
     (emaBear1H && smaBear1H) ||
     maBreakdownBear1H;
@@ -1414,8 +1459,8 @@ export function evaluateStrictMultiTimeframeStrategy(
   const fullClusterBear1H = emaBear1H && smaBear1H && stDir1H < 0 && longTermBear1H;
 
   const minAdx1H = mode === 'SURE' ? 19 : 18;
-  const diSpreadBull = plusDI1H != null && minusDI1H != null ? plusDI1H - minusDI1H : -999;
-  const diSpreadBear = plusDI1H != null && minusDI1H != null ? minusDI1H - plusDI1H : -999;
+  const diSpreadBull = diSpreadBull1H;
+  const diSpreadBear = diSpreadBear1H;
   const adxOkStandard1H = adxVal1H != null && adxVal1H >= minAdx1H;
   const adxOkReversal1H =
     adxVal1H != null &&
@@ -1467,7 +1512,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   if (mode === 'SURE' && bias1H !== 'NEUTRAL' && lastClosed1HBar && lastClosed15mBar) {
     if (
       bias1H === 'BEARISH' &&
-      lastClosed15mBar.close > lastClosed1HBar.close + atr15mFor1HGuard * 0.45 &&
+      lastClosed15mBar.close > lastClosed1HBar.close + atr15mFor1HGuard * 0.75 &&
       lastClosed15mBar.close > lastClosed15mBar.open &&
       struct15m.direction !== 'BEARISH'
     ) {
@@ -1475,7 +1520,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       bias1HLiveReversed = true;
     } else if (
       bias1H === 'BULLISH' &&
-      lastClosed15mBar.close < lastClosed1HBar.close - atr15mFor1HGuard * 0.45 &&
+      lastClosed15mBar.close < lastClosed1HBar.close - atr15mFor1HGuard * 0.75 &&
       lastClosed15mBar.close < lastClosed15mBar.open &&
       struct15m.direction !== 'BULLISH'
     ) {
@@ -1697,9 +1742,9 @@ export function evaluateStrictMultiTimeframeStrategy(
     mode === 'ANALYSIS' ||
     (emaDist5mInAtr <= 1.75 &&
       (telemetryDir === 'BULLISH'
-        ? (rsi5m == null || (rsi5m >= 38 && rsi5m <= 76)) && bbPos5m <= 0.94
+        ? (rsi5m == null || (rsi5m >= 38 && rsi5m <= 76)) && bbPos5m <= 0.985
         : telemetryDir === 'BEARISH'
-        ? (rsi5m == null || (rsi5m >= 24 && rsi5m <= 62)) && bbPos5m >= 0.06
+        ? (rsi5m == null || (rsi5m >= 24 && rsi5m <= 62)) && bbPos5m >= 0.015
         : false));
 
   const retestTouchTol = atr5mRaw * 0.18;
@@ -2069,8 +2114,8 @@ export function evaluateStrictMultiTimeframeStrategy(
     const maxStopDist =
       mode === 'SURE'
         ? atr5mRaw >= 5.2 && atr5mRaw < 8.8
-          ? Math.min(16.0, Math.max(14.8, Number((atr5mRaw * 2.75).toFixed(2))))
-          : Math.min(14.8, Math.max(13.5, Number((atr5mRaw * 2.9).toFixed(2))))
+          ? Math.min(18.5, Math.max(15.2, Number((spotEntry * 0.0046).toFixed(2))))
+          : Math.min(14.8, Math.max(14.2, Number((atr5mRaw * 3.0).toFixed(2))))
         : Math.max(Math.max(0.8, Number((atr5mRaw * 0.85).toFixed(2))) + 1, Number((atr5mRaw * 3.9).toFixed(2)));
     const minStopDist = Math.max(
       0.8,
@@ -2179,7 +2224,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       // (1.15R for <18h/climax walls or 1.12R for older >=18h 1H pivots in SURE, 1.15R in ANALYSIS)
       const blockingWall = macroWallResistances.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.22 : w.ageBars < 18 ? 1.22 : 1.18) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;
@@ -2272,7 +2317,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       const structuralTarget = targetPool.find((s) => s <= minTarget && s >= maxTarget);
       const blockingWall = macroWallSupports.find((w) => {
         const wallClearanceR =
-          mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
+          mode === 'SURE' ? (w.isRecentClimax ? 1.22 : w.ageBars < 18 ? 1.22 : 1.18) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult = stopDistance > Math.max(8, atr5mRaw * 1.7) ? 1.6 : 1.8;

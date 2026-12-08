@@ -902,3 +902,83 @@ test('fetchLiveBtcUsdQuote rejects single-exchange outlier spike on fallback and
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('BTC SURE blocks 5M low-ADX chop, 1H impulse climax candles, and overhead opposing 5M supply zones', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. 1H impulse climax candle (>= 1.15x ATR1H body) blocked by Gate 6
+  const climaxBase = makeAlignedBtcDatasets(true);
+  const c1HClimax = climaxBase.tf1H.candles.map((c, idx, arr) => {
+    if (idx !== arr.length - 1) return c;
+    return {
+      ...c,
+      open: Number((c.close - 520).toFixed(2)),
+      low: Number((c.close - 540).toFixed(2)),
+      high: Number((c.close + 40).toFixed(2)),
+    };
+  });
+  const resClimax = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...climaxBase, tf1H: makeBtcDataset('1H', c1HClimax) },
+    quote: makeBtcQuote(climaxBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resClimax.evaluation.action, 'BUY');
+  assert.ok(resClimax.evaluation.mandatoryGates[5].detail.includes('climax'));
+
+  // 2. Overhead opposing 5M supply zone (< 0.55R ahead) blocked by Gate 7
+  const zoneBase = makeAlignedBtcDatasets(true);
+  const c5mZone = zoneBase.tf5m.candles.map((c) => ({ ...c }));
+  const zIdx = c5mZone.length - 12;
+  c5mZone[zIdx] = {
+    ...c5mZone[zIdx],
+    open: Number((zoneBase.spotMid + 65).toFixed(2)),
+    close: Number((zoneBase.spotMid + 135).toFixed(2)),
+    high: Number((zoneBase.spotMid + 145).toFixed(2)),
+    low: Number((zoneBase.spotMid + 55).toFixed(2)),
+  };
+  c5mZone[zIdx + 1] = {
+    ...c5mZone[zIdx + 1],
+    open: Number((zoneBase.spotMid + 135).toFixed(2)),
+    close: Number((zoneBase.spotMid - 120).toFixed(2)),
+    high: Number((zoneBase.spotMid + 140).toFixed(2)),
+    low: Number((zoneBase.spotMid - 130).toFixed(2)),
+  };
+  const resZone = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...zoneBase, tf5m: makeBtcDataset('5m', c5mZone) },
+    quote: makeBtcQuote(zoneBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resZone.evaluation.action, 'BUY');
+  assert.equal(resZone.tradeLevels, undefined);
+
+  // 3. Dead 5M ADX chop (< 18) blocked by Gate 4
+  const chopBase = makeAlignedBtcDatasets(true);
+  const c5mChop = chopBase.tf5m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 65) return c;
+    const even = idx % 2 === 0;
+    const alt = even ? 32 : -32;
+    const base = chopBase.spotMid - 15;
+    const close = Number((base + (idx === arr.length - 1 ? 12 : alt)).toFixed(2));
+    return {
+      ...c,
+      open: Number((base - alt * 0.5).toFixed(2)),
+      close,
+      high: Number((base + (even ? 68 : 42)).toFixed(2)),
+      low: Number((base - (even ? 42 : 68)).toFixed(2)),
+    };
+  });
+  const resChop = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...chopBase, tf5m: makeBtcDataset('5m', c5mChop) },
+    quote: makeBtcQuote(chopBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resChop.evaluation.action, 'BUY');
+  assert.equal(resChop.evaluation.setup5M.setupComplete, false);
+});
+

@@ -2596,3 +2596,70 @@ test('44. Full 5-MA 1H breakout unlocks Gate 2 at ADX>=17.5 with DMI spread>=4.0
     resTpBuffer.tradeLevels!.riskPoints;
   assert.ok(actualRr >= 1.5, `Expected R:R >= 1.50 after front-run buffer, got ${actualRr.toFixed(2)}`);
 });
+
+test('45. SURE approves clean upper-band breakout (%B<=0.985) and $3785 mid-ATR stop while blocking <1.18R macro resistance walls', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // Case A: Mid-ATR ~$6.40 at $3785 Gold with ~$16.30 swing floor fits updated $17.41 corridor cleanly
+  const bull = buildBullishDatasets(3785);
+  const anchor = bull.quote.mid;
+  const n5 = bull.datasets.tf5m.candles.length;
+  const c5mMidAtr = bull.datasets.tf5m.candles.map((c, idx) => {
+    const mid = (c.high + c.low) / 2;
+    const expanded =
+      idx >= n5 - 24
+        ? {
+            ...c,
+            high: Number(Math.max(c.high, mid + 3.2).toFixed(2)),
+            low: Number(Math.min(c.low, mid - 3.2).toFixed(2)),
+          }
+        : c;
+    if (idx === n5 - 6) {
+      return { ...expanded, low: Number((anchor - 15.0).toFixed(2)) };
+    }
+    return expanded;
+  });
+
+  const resMidAtr = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf5m: makeDataset('5m', c5mMidAtr) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(
+    resMidAtr.evaluation.action,
+    'BUY',
+    `Expected mid-ATR $3785 BUY to pass updated corridor; blockers: ${resMidAtr.evaluation.blockers.join(' | ')}`
+  );
+  assert.ok(resMidAtr.tradeLevels && resMidAtr.tradeLevels.riskPoints > 16.0);
+
+  // Case B: Aged >=18h 1H resistance sitting at 1.15R (< 1.18R clearance) blocks BUY chase into ceiling
+  const bullWall = buildBullishDatasets(3780);
+  const baseline = evaluateStrictMultiTimeframeStrategy({
+    datasets: bullWall.datasets,
+    quote: bullWall.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.ok(baseline.tradeLevels);
+  const wallPrice = Number((bullWall.quote.mid + baseline.tradeLevels!.riskPoints * 1.15).toFixed(2));
+  const c1HWall = bullWall.datasets.tf1H.candles.map((c, idx, arr) => {
+    const pIdx = arr.length - 25;
+    if (idx === pIdx) return { ...c, high: wallPrice };
+    if (idx >= pIdx - 3 && idx <= pIdx + 3) return { ...c, high: Math.min(c.high, Number((wallPrice - 2).toFixed(2))) };
+    if (idx > pIdx + 3) return { ...c, high: Math.min(c.high, Number((wallPrice - 1).toFixed(2))) };
+    return c;
+  });
+  const resWallBlocked = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bullWall.datasets, tf1H: makeDataset('1H', c1HWall) },
+    quote: bullWall.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(resWallBlocked.evaluation.mandatoryGates[6].passed, false);
+  assert.notEqual(resWallBlocked.evaluation.action, 'BUY');
+});
+
