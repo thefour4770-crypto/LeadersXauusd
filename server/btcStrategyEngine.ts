@@ -247,16 +247,32 @@ function detectDemandSupplyZones(
     const impulseBody = impulse.close - impulse.open;
 
     if (!demandZone && impulseBody >= atr * 1.15 && impulse.close > base.high && baseBody <= atr * 1.1) {
-      demandZone = [
-        Number(Math.min(base.low, base.open, base.close).toFixed(2)),
-        Number(Math.max(base.open, base.close).toFixed(2)),
-      ];
+      const lowBound = Number(Math.min(base.low, base.open, base.close).toFixed(2));
+      const highBound = Number(Math.max(base.open, base.close).toFixed(2));
+      let mitigated = false;
+      for (let j = i + 2; j < candles.length; j++) {
+        if (candles[j].close < lowBound) {
+          mitigated = true;
+          break;
+        }
+      }
+      if (!mitigated) {
+        demandZone = [lowBound, highBound];
+      }
     }
     if (!supplyZone && -impulseBody >= atr * 1.15 && impulse.close < base.low && baseBody <= atr * 1.1) {
-      supplyZone = [
-        Number(Math.min(base.open, base.close).toFixed(2)),
-        Number(Math.max(base.high, base.open, base.close).toFixed(2)),
-      ];
+      const lowBound = Number(Math.min(base.open, base.close).toFixed(2));
+      const highBound = Number(Math.max(base.high, base.open, base.close).toFixed(2));
+      let mitigated = false;
+      for (let j = i + 2; j < candles.length; j++) {
+        if (candles[j].close > highBound) {
+          mitigated = true;
+          break;
+        }
+      }
+      if (!mitigated) {
+        supplyZone = [lowBound, highBound];
+      }
     }
     if (demandZone && supplyZone) break;
   }
@@ -1415,18 +1431,20 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       : false;
 
   // Price-proportional MACD deceleration tolerance (BTC $85k ≈ 20 pts vs Gold $3.5k ≈ 0.8 pts)
-  const macdBearHistTol = Math.max(0.8, Number((price15m * 0.00025).toFixed(2)));
+  const macdHistTol = Math.max(0.8, Number((price15m * 0.00025).toFixed(2)));
   const macd15mOk =
     telemetryDir === 'BULLISH'
       ? macd15m.hist != null &&
         (macd15m.hist > 0 ||
-          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist > macd15m.prevHist))
+          (macd15m.prevHist != null &&
+            macd15m.hist > macd15m.prevHist &&
+            (mode === 'ANALYSIS' || macd15m.hist >= -macdHistTol)))
       : telemetryDir === 'BEARISH'
       ? macd15m.hist != null &&
         (macd15m.hist < 0 ||
           (macd15m.prevHist != null &&
             macd15m.hist < macd15m.prevHist &&
-            (mode === 'ANALYSIS' || macd15m.hist <= macdBearHistTol)))
+            (mode === 'ANALYSIS' || macd15m.hist <= macdHistTol)))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&
@@ -2040,7 +2058,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const opposingZoneBlocked =
         mode === 'SURE' &&
         setup5M.supplyZone?.[0] != null &&
-        setup5M.supplyZone[0] >= spotEntry - atr5mRaw * 0.25 &&
+        setup5M.supplyZone[0] > spotEntry &&
         setup5M.supplyZone[0] - spotEntry < stopDistance * 0.55;
       const blockingWall = macroWallResistances.find((w) => {
         const wallClearanceR =
@@ -2136,7 +2154,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const opposingZoneBlocked =
         mode === 'SURE' &&
         setup5M.demandZone?.[1] != null &&
-        setup5M.demandZone[1] <= spotEntry + atr5mRaw * 0.25 &&
+        setup5M.demandZone[1] < spotEntry &&
         spotEntry - setup5M.demandZone[1] < stopDistance * 0.55;
       const blockingWall = macroWallSupports.find((w) => {
         const wallClearanceR =

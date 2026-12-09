@@ -982,3 +982,44 @@ test('BTC SURE blocks 5M low-ADX chop, 1H impulse climax candles, and overhead o
   assert.equal(resChop.evaluation.setup5M.setupComplete, false);
 });
 
+test('BTC SURE ignores mitigated 5M supply zones once a subsequent closed bar breaks above the zone', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+  const c5m = base.tf5m.candles.map((c) => ({ ...c }));
+  const zIdx = c5m.length - 14;
+  c5m[zIdx] = {
+    ...c5m[zIdx],
+    open: Number((base.spotMid - 40).toFixed(2)),
+    close: Number((base.spotMid + 10).toFixed(2)),
+    high: Number((base.spotMid + 20).toFixed(2)),
+    low: Number((base.spotMid - 50).toFixed(2)),
+  };
+  c5m[zIdx + 1] = {
+    ...c5m[zIdx + 1],
+    open: Number((base.spotMid + 10).toFixed(2)),
+    close: Number((base.spotMid - 180).toFixed(2)),
+    high: Number((base.spotMid + 15).toFixed(2)),
+    low: Number((base.spotMid - 190).toFixed(2)),
+  };
+  // Subsequent closed 5m candle closes decisively above zone upper bound (+20), mitigating it
+  c5m[zIdx + 2] = {
+    ...c5m[zIdx + 2],
+    open: Number((base.spotMid - 170).toFixed(2)),
+    close: Number((base.spotMid + 45).toFixed(2)),
+    high: Number((base.spotMid + 55).toFixed(2)),
+    low: Number((base.spotMid - 175).toFixed(2)),
+  };
+
+  const res = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...base, tf5m: makeBtcDataset('5m', c5m) },
+    quote: makeBtcQuote(base.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+
+  assert.equal(res.evaluation.setup5M.supplyZone, null);
+  assert.equal(res.evaluation.action, 'BUY');
+  assert.ok(res.tradeLevels != null);
+});
+
