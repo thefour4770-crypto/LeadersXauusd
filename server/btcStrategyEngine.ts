@@ -1212,9 +1212,23 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     Math.abs(lastClosed1HForClimax.close - lastClosed1HForClimax.open) >= atr1H * 1.15;
 
   const emaFastBull1H =
-    ema9_1H != null && ema21_1H != null && price1H > ema9_1H && ema9_1H > ema21_1H;
+    ema9_1H != null &&
+    ema21_1H != null &&
+    price1H > ema9_1H &&
+    (ema9_1H > ema21_1H ||
+      (ema9Prev_1H != null &&
+        ema9_1H > ema9Prev_1H &&
+        price1H > ema21_1H &&
+        (sma20_1H == null || price1H > sma20_1H)));
   const emaFastBear1H =
-    ema9_1H != null && ema21_1H != null && price1H < ema9_1H && ema9_1H < ema21_1H;
+    ema9_1H != null &&
+    ema21_1H != null &&
+    price1H < ema9_1H &&
+    (ema9_1H < ema21_1H ||
+      (ema9Prev_1H != null &&
+        ema9_1H < ema9Prev_1H &&
+        price1H < ema21_1H &&
+        (sma20_1H == null || price1H < sma20_1H)));
   const emaBull1H =
     ema9_1H != null && ema21_1H != null && ema50_1H != null && price1H > ema21_1H && ema9_1H > ema21_1H && ema21_1H >= ema50_1H;
   const emaBear1H =
@@ -1266,7 +1280,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     ((maBreakoutBull1H &&
       diSpreadBull > 0 &&
       adxVal1H >=
-        (diSpreadBull >= 10.0 && stDir1H > 0
+        (diSpreadBull >= 10.0 && emaBull1H && stDir1H > 0
+          ? 12.0
+          : diSpreadBull >= 10.0 && stDir1H > 0
           ? 14.5
           : diSpreadBull >= 8.0 && emaBull1H && stDir1H > 0
           ? 15.5
@@ -1282,7 +1298,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       (maBreakdownBear1H &&
         diSpreadBear > 0 &&
         adxVal1H >=
-          (diSpreadBear >= 10.0 && stDir1H < 0
+          (diSpreadBear >= 10.0 && emaBear1H && stDir1H < 0
+            ? 12.0
+            : diSpreadBear >= 10.0 && stDir1H < 0
             ? 14.5
             : diSpreadBear >= 8.0 && emaBear1H && stDir1H < 0
             ? 15.5
@@ -1419,8 +1437,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
 
   const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 41 : 44) : 42;
-  const rsi15mMaxBull = mode === 'SURE' ? (bbPos15m <= 0.9 ? 79 : 76) : 80;
-  const rsi15mMinBear = mode === 'SURE' ? (bbPos15m >= 0.1 ? 21 : 24) : 20;
+  const rsi15mMaxBull = mode === 'SURE' ? 75 : 80;
+  const rsi15mMinBear = mode === 'SURE' ? 25 : 20;
   const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 59 : 56) : 58;
 
   const rsi15mOk =
@@ -1430,21 +1448,15 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       ? rsi15m != null && rsi15m >= rsi15mMinBear && rsi15m <= rsi15mMaxBear
       : false;
 
-  // Price-proportional MACD deceleration tolerance (BTC $85k ≈ 20 pts vs Gold $3.5k ≈ 0.8 pts)
-  const macdHistTol = Math.max(0.8, Number((price15m * 0.00025).toFixed(2)));
   const macd15mOk =
     telemetryDir === 'BULLISH'
       ? macd15m.hist != null &&
         (macd15m.hist > 0 ||
-          (macd15m.prevHist != null &&
-            macd15m.hist > macd15m.prevHist &&
-            (mode === 'ANALYSIS' || macd15m.hist >= -macdHistTol)))
+          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist > macd15m.prevHist))
       : telemetryDir === 'BEARISH'
       ? macd15m.hist != null &&
         (macd15m.hist < 0 ||
-          (macd15m.prevHist != null &&
-            macd15m.hist < macd15m.prevHist &&
-            (mode === 'ANALYSIS' || macd15m.hist <= macdHistTol)))
+          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&
@@ -1746,8 +1758,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const bodyRatio1m = Math.abs(lastClosed1m.close - lastClosed1m.open) / barRange1m;
   const upperWickRatio1m = (lastClosed1m.high - Math.max(lastClosed1m.open, lastClosed1m.close)) / barRange1m;
   const lowerWickRatio1m = (Math.min(lastClosed1m.open, lastClosed1m.close) - lastClosed1m.low) / barRange1m;
-  const minBodyRatio1m = mode === 'SURE' ? 0.18 : 0.08;
-  const maxOppWick1m = 0.45;
+  const minBodyRatio1m = mode === 'SURE' ? 0.1 : 0.08;
+  const maxOppWick1m = 0.5;
   const closedBullCandle =
     lastClosed1m.close > lastClosed1m.open &&
     bodyRatio1m >= minBodyRatio1m &&

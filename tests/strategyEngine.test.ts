@@ -2663,3 +2663,88 @@ test('45. SURE approves clean upper-band breakout (%B<=0.985) and $3785 mid-ATR 
   assert.notEqual(resWallBlocked.evaluation.action, 'BUY');
 });
 
+test('46. SURE unlocks Gate 2 on strong DI>=10 + EMA/Supertrend breakout despite lagging SMA20/50 and blocks 15M MACD<=0 & RSI>75', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. 1H breakout with ADX in [13.0, 14.5), DI spread >= 10, EMA 9>21>=50, Supertrend=+1 while SMA20 < SMA50
+  const bull = buildBullishDatasets(3783);
+  const raw1H = bull.datasets.tf1H.candles;
+  const lag1H: Candle[] = [];
+  let p = 3765;
+  for (let i = 0; i < raw1H.length; i++) {
+    const t = raw1H[i].time;
+    const baseLevel = i < 194 ? 3765 : i < 213 ? 3752 : p + 3.5;
+    const close = Number((i < 213 ? baseLevel + Math.sin(i * 1.4) * 7 : baseLevel).toFixed(2));
+    const open = p;
+    const wick = i < 213 ? 3.5 : 1.0;
+    lag1H.push({
+      time: t,
+      open,
+      high: Number((Math.max(open, close) + wick).toFixed(2)),
+      low: Number((Math.min(open, close) - wick).toFixed(2)),
+      close,
+      volume: 2_500,
+    });
+    p = close;
+  }
+  const lagRes = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', lag1H) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.ok(
+    (lagRes.evaluation.trend1H.adxValue ?? 0) >= 13.0 && (lagRes.evaluation.trend1H.adxValue ?? 99) < 14.5,
+    `Expected ADX in [13.0, 14.5), got ${lagRes.evaluation.trend1H.adxValue}`
+  );
+  assert.equal(lagRes.evaluation.trend1H.smaAlignment, 'Mixed/Flat');
+  assert.equal(lagRes.evaluation.trend1H.bias, 'BULLISH');
+  assert.equal(lagRes.evaluation.mandatoryGates[1].passed, true);
+
+  // 2. Overheated 15M RSI (> 75) blocked in SURE mode
+  const hotBull = buildBullishDatasets(3780);
+  const c15mHot = hotBull.datasets.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 5) return c;
+    const k = idx - (arr.length - 5);
+    const prev = arr[arr.length - 6].close + k * 7.5;
+    const close = Number((prev + 7.5).toFixed(2));
+    return { ...c, open: prev, high: Number((close + 0.8).toFixed(2)), low: Number((prev - 0.5).toFixed(2)), close };
+  });
+  const resRsiHot = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...hotBull.datasets, tf15m: makeDataset('15m', c15mHot) },
+    quote: hotBull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.ok((resRsiHot.evaluation.structure15M.rsiValue ?? 0) > 75);
+  assert.notEqual(resRsiHot.evaluation.action, 'BUY');
+  assert.equal(resRsiHot.evaluation.mandatoryGates[5].passed, false);
+
+  // 3. Negative 15M MACD histogram (< 0 on BULLISH) blocked in SURE mode even if rising toward zero
+  const macdBull = buildBullishDatasets(3780);
+  const c15mNegMacd = macdBull.datasets.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 14) return c;
+    if (idx < arr.length - 2) {
+      const drop = (idx - (arr.length - 15)) * 4.5;
+      const close = Number((c.close - drop).toFixed(2));
+      return { ...c, open: close + 0.8, high: close + 1.2, low: close - 0.6, close };
+    }
+    const baseClose = arr[arr.length - 3].close - 12 * 4.5;
+    const close = Number((baseClose + (idx === arr.length - 2 ? 4.0 : 8.5)).toFixed(2));
+    return { ...c, open: baseClose, high: close + 0.8, low: baseClose - 0.4, close };
+  });
+  const resNegMacd = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...macdBull.datasets, tf15m: makeDataset('15m', c15mNegMacd) },
+    quote: macdBull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.ok((resNegMacd.evaluation.structure15M.macdHist ?? 1) <= 0);
+  assert.notEqual(resNegMacd.evaluation.action, 'BUY');
+  assert.equal(resNegMacd.evaluation.mandatoryGates[5].passed, false);
+});
+
+

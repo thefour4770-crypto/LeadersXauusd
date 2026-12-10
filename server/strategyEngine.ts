@@ -1467,7 +1467,9 @@ export function evaluateStrictMultiTimeframeStrategy(
     ((maBreakoutBull1H &&
       diSpreadBull > 0 &&
       adxVal1H >=
-        (diSpreadBull >= 10.0 && stDir1H > 0
+        (diSpreadBull >= 10.0 && emaBull1H && stDir1H > 0
+          ? 13.0
+          : diSpreadBull >= 10.0 && stDir1H > 0
           ? 14.5
           : diSpreadBull >= 8.0 && emaBull1H && stDir1H > 0
           ? 15.5
@@ -1483,7 +1485,9 @@ export function evaluateStrictMultiTimeframeStrategy(
       (maBreakdownBear1H &&
         diSpreadBear > 0 &&
         adxVal1H >=
-          (diSpreadBear >= 10.0 && stDir1H < 0
+          (diSpreadBear >= 10.0 && emaBear1H && stDir1H < 0
+            ? 13.0
+            : diSpreadBear >= 10.0 && stDir1H < 0
             ? 14.5
             : diSpreadBear >= 8.0 && emaBear1H && stDir1H < 0
             ? 15.5
@@ -1612,8 +1616,8 @@ export function evaluateStrictMultiTimeframeStrategy(
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
 
   const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 41 : 44) : 42;
-  const rsi15mMaxBull = mode === 'SURE' ? (bbPos15m <= 0.9 ? 79 : 76) : 80;
-  const rsi15mMinBear = mode === 'SURE' ? (bbPos15m >= 0.1 ? 21 : 24) : 20;
+  const rsi15mMaxBull = mode === 'SURE' ? 75 : 80;
+  const rsi15mMinBear = mode === 'SURE' ? 25 : 20;
   const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 59 : 56) : 58;
 
   const rsi15mOk =
@@ -1630,9 +1634,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       : telemetryDir === 'BEARISH'
       ? macd15m.hist != null &&
         (macd15m.hist < 0 ||
-          (macd15m.prevHist != null &&
-            macd15m.hist < macd15m.prevHist &&
-            (mode === 'ANALYSIS' || macd15m.hist <= 0.8)))
+          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&

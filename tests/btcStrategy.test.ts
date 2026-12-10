@@ -1023,3 +1023,102 @@ test('BTC SURE ignores mitigated 5M supply zones once a subsequent closed bar br
   assert.ok(res.tradeLevels != null);
 });
 
+test('BTC SURE unlocks Gate 2 on strong DI>=10 + EMA/Supertrend breakout despite lagging SMA20/50, and rejects 15M MACD deceleration & RSI>75', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+
+  // 1. 1H breakout with DI spread >= 10, EMA 9>21>=50, Supertrend=+1, ADX in [12.0, 14.5) while SMA20 < SMA50
+  const raw1H = base.tf1H.candles;
+  const lag1H: Candle[] = [];
+  let price = 90_000;
+  for (let i = 0; i < raw1H.length; i++) {
+    const t = raw1H[i].time;
+    const baseLevel = i < 194 ? 90_000 : i < 213 ? 89_740 : price + 70;
+    const close = Number((i < 213 ? baseLevel + Math.sin(i * 1.4) * 140 : baseLevel).toFixed(2));
+    const open = price;
+    const wick = i < 213 ? 70 : 20;
+    lag1H.push({
+      time: t,
+      open,
+      high: Number((Math.max(open, close) + wick).toFixed(2)),
+      low: Number((Math.min(open, close) - wick).toFixed(2)),
+      close,
+      volume: 45,
+    });
+    price = close;
+  }
+  const endLag = lag1H[lag1H.length - 1].close;
+  const shiftFromBase = endLag - base.tf1H.candles[base.tf1H.candles.length - 1].close;
+  const shiftBars = (arr: Candle[]) =>
+    arr.map((c) => ({
+      ...c,
+      open: Number((c.open + shiftFromBase).toFixed(2)),
+      high: Number((c.high + shiftFromBase).toFixed(2)),
+      low: Number((c.low + shiftFromBase).toFixed(2)),
+      close: Number((c.close + shiftFromBase).toFixed(2)),
+    }));
+  const lagRes = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeBtcDataset('1H', lag1H),
+      tf15m: makeBtcDataset('15m', shiftBars(base.tf15m.candles)),
+      tf5m: makeBtcDataset('5m', shiftBars(base.tf5m.candles)),
+      tf1m: makeBtcDataset('1m', shiftBars(base.tf1m.candles)),
+    },
+    quote: makeBtcQuote(Number((base.spotMid + shiftFromBase).toFixed(2)), SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.ok(
+    (lagRes.evaluation.trend1H.adxValue ?? 0) >= 12.0 && (lagRes.evaluation.trend1H.adxValue ?? 99) < 14.5,
+    `Expected ADX in [12.0, 14.5), got ${lagRes.evaluation.trend1H.adxValue}`
+  );
+  assert.equal(lagRes.evaluation.trend1H.smaAlignment, 'Mixed/Flat');
+  assert.equal(lagRes.evaluation.trend1H.bias, 'BULLISH');
+  assert.equal(lagRes.evaluation.mandatoryGates[1].passed, true);
+
+  // 2. Overheated 15M RSI (> 75) must be blocked by SURE Gate 6
+  const rsiOverBase = makeAlignedBtcDatasets(true);
+  const c15mHot = rsiOverBase.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 5) return c;
+    const prev = idx === arr.length - 5 ? arr[idx - 1].close : arr[idx - 1].close + (idx - (arr.length - 5)) * 180;
+    const close = Number((prev + 180).toFixed(2));
+    return { ...c, open: prev, high: close + 20, low: prev - 15, close };
+  });
+  const resRsiHot = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...rsiOverBase, tf15m: makeBtcDataset('15m', c15mHot) },
+    quote: makeBtcQuote(rsiOverBase.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.ok((resRsiHot.evaluation.structure15M.rsiValue ?? 0) > 75);
+  assert.notEqual(resRsiHot.evaluation.action, 'BUY');
+  assert.equal(resRsiHot.evaluation.mandatoryGates[5].passed, false);
+
+  // 3. Negative 15M MACD histogram (< 0 on BULLISH even if rising) must be blocked by SURE Gate 6
+  const macdBase = makeAlignedBtcDatasets(true);
+  const c15mNegMacd = macdBase.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 14) return c;
+    if (idx < arr.length - 2) {
+      const drop = (idx - (arr.length - 15)) * 95;
+      const close = Number((c.close - drop).toFixed(2));
+      return { ...c, open: close + 20, high: close + 35, low: close - 20, close };
+    }
+    const prevClose = arr[arr.length - 3].close - 12 * 95;
+    const close = Number((prevClose + (idx === arr.length - 2 ? 120 : 250)).toFixed(2));
+    return { ...c, open: prevClose, high: close + 25, low: prevClose - 15, close };
+  });
+  const resNegMacd = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...macdBase, tf15m: makeBtcDataset('15m', c15mNegMacd) },
+    quote: makeBtcQuote(macdBase.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.ok((resNegMacd.evaluation.structure15M.macdHist ?? 1) <= 0);
+  assert.notEqual(resNegMacd.evaluation.action, 'BUY');
+  assert.equal(resNegMacd.evaluation.mandatoryGates[5].passed, false);
+});
+
+
