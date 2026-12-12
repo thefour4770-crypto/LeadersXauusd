@@ -1821,7 +1821,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     lastClosed1m.volume === 0 || volInfo1m.volumeType === 'TICK_PROXY'
       ? barRange1m >= atr5mRaw * 0.1 || volRatio5m >= 0.65
       : mode === 'SURE'
-      ? volRatio1m >= 0.55 || (volRatio1m >= 0.3 && volRatio5m >= 0.9)
+      ? (volRatio1m >= 0.55 && volRatio5m >= 0.45) || (volRatio1m >= 0.3 && volRatio5m >= 0.9)
       : volRatio1m >= 0.55 || volRatio5m >= 0.7;
   const candleDirMatches =
     (telemetryDir === 'BULLISH' && closedBullCandle) || (telemetryDir === 'BEARISH' && closedBearCandle);
@@ -1968,14 +1968,14 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       mode === 'SURE'
         ? Math.min(
             Number((spotEntry * 0.0175).toFixed(2)),
-            Math.max(Number((spotEntry * 0.0062).toFixed(2)), Number((atr5mRaw * 4.5).toFixed(2)))
+            Math.max(Number((spotEntry * 0.0115).toFixed(2)), Number((atr5mRaw * 4.5).toFixed(2)))
           )
         : Math.max(
             Number((spotEntry * 0.0022).toFixed(2)),
             Number((atr5mRaw * 3.9).toFixed(2))
           );
     const minStopDist = Math.max(
-      Number((spotEntry * (mode === 'SURE' ? 0.0038 : 0.0028)).toFixed(2)),
+      Number((spotEntry * (mode === 'SURE' ? 0.0062 : 0.0028)).toFixed(2)),
       mode === 'SURE'
         ? Math.min(Number((maxStopDist * 0.85).toFixed(2)), Number(atrBasedMinFloor.toFixed(2)))
         : Number((atr5mRaw * 0.95).toFixed(2))
@@ -2029,30 +2029,32 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       mode === 'SURE'
         ? Math.max(
             minStopDist + spotEntry * 0.0006,
-            Math.min(maxStopDist * 0.94, Math.max(atr5mRaw * 2.3, (atr15mRaw ?? atr5mRaw * 1.5) * 1.4))
+            Math.min(maxStopDist * 0.94, Math.max(atr5mRaw * 2.6, (atr15mRaw ?? atr5mRaw * 1.5) * 1.65))
           )
         : atr5mRaw * 1.75;
+    const structSearch5m = Math.max(atr5mRaw * 4.0, spotEntry * 0.0085);
+    const structSearchMajor = Math.max(atr5mRaw * 4.2, spotEntry * 0.0085);
 
     if (candidateDirection === 'BUY') {
       const sweepFloor =
         sweepMatchesDir &&
         spotSweepLevel != null &&
         spotSweepLevel < spotEntry - atr5mRaw * 0.4 &&
-        spotSweepLevel >= spotEntry - atr5mRaw * 3.4
+        spotSweepLevel >= spotEntry - structSearch5m
           ? spotSweepLevel
           : null;
       const demandFloor =
         setup5M.demandZone?.[0] != null &&
         setup5M.demandZone[0] < spotEntry - atr5mRaw * 0.6 &&
-        setup5M.demandZone[0] >= spotEntry - atr5mRaw * 3.4
+        setup5M.demandZone[0] >= spotEntry - structSearch5m
           ? setup5M.demandZone[0]
           : null;
       const structuralSupport =
         sweepFloor ??
         demandFloor ??
-        spotSupports5m.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.4) ??
-        recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - atr5mRaw * 3.4) ??
-        majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - atr5mRaw * 3.6) ??
+        spotSupports5m.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - structSearch5m) ??
+        recent5mLows.find((s) => s < spotEntry - atr5mRaw * 0.6 && s >= spotEntry - structSearch5m) ??
+        majorSupports.find((s) => s < spotEntry - atr5mRaw * 0.8 && s >= spotEntry - structSearchMajor) ??
         null;
 
       const baseStop =
@@ -2139,21 +2141,21 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         sweepMatchesDir &&
         spotSweepLevel != null &&
         spotSweepLevel > spotEntry + atr5mRaw * 0.4 &&
-        spotSweepLevel <= spotEntry + atr5mRaw * 3.4
+        spotSweepLevel <= spotEntry + structSearch5m
           ? spotSweepLevel
           : null;
       const supplyCeiling =
         setup5M.supplyZone?.[1] != null &&
         setup5M.supplyZone[1] > spotEntry + atr5mRaw * 0.6 &&
-        setup5M.supplyZone[1] <= spotEntry + atr5mRaw * 3.4
+        setup5M.supplyZone[1] <= spotEntry + structSearch5m
           ? setup5M.supplyZone[1]
           : null;
       const structuralResistance =
         sweepCeiling ??
         supplyCeiling ??
-        spotResistances5m.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.4) ??
-        recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + atr5mRaw * 3.4) ??
-        majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + atr5mRaw * 3.6) ??
+        spotResistances5m.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + structSearch5m) ??
+        recent5mHighs.find((r) => r > spotEntry + atr5mRaw * 0.6 && r <= spotEntry + structSearch5m) ??
+        majorResistances.find((r) => r > spotEntry + atr5mRaw * 0.8 && r <= spotEntry + structSearchMajor) ??
         null;
 
       const baseStop =

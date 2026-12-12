@@ -1165,4 +1165,46 @@ test('BTC SURE blocks 15M Bollinger extreme (%B < 0.08 SELL) while allowing mode
   assert.equal(resModWick.evaluation.action, 'BUY', resModWick.evaluation.blockers.join(' | '));
 });
 
+test('BTC SURE enforces >=0.62% SL floor, discovers support up to 0.85% on low 5M ATR, and blocks dead <0.45x 5M volume', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. Aligned BTC 5M dataset (5M ATR ~0.10%, where old 0.38% floor / 3.4*ATR would allow ~$320 SL)
+  //    must now enforce >= 0.62% SL distance floor so quiet sweeps don't stop out valid entries.
+  const base = makeAlignedBtcDatasets(true);
+  const spot = base.spotMid;
+  const resSlFloor = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: base,
+    quote: makeBtcQuote(spot),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resSlFloor.evaluation.action, 'BUY', resSlFloor.evaluation.blockers.join(' | '));
+  assert.ok(resSlFloor.tradeLevels != null);
+  assert.ok(
+    (resSlFloor.evaluation.setup5M.atrValue ?? 9999) < spot * 0.002,
+    `Expected low 5M ATR (<0.2% of spot), got ${resSlFloor.evaluation.setup5M.atrValue}`
+  );
+  assert.ok(
+    resSlFloor.tradeLevels.riskPoints >= Number((spot * 0.0062).toFixed(2)) - 0.05,
+    `Expected riskPoints >= 0.62% (${(spot * 0.0062).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
+  );
+
+  // 2. Dead 5M volume (< 0.45x 20-bar average) must block SURE entry even if 1M bar prints >= 0.55x volume
+  const deadVolBase = makeAlignedBtcDatasets(true);
+  const c5mDeadVol = deadVolBase.tf5m.candles.map((c, idx, arr) =>
+    idx === arr.length - 1 ? { ...c, volume: 4 } : { ...c, volume: 80 }
+  );
+  const resDeadVol = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...deadVolBase, tf5m: makeBtcDataset('5m', c5mDeadVol) },
+    quote: makeBtcQuote(deadVolBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resDeadVol.evaluation.action, 'BUY');
+  assert.equal(resDeadVol.evaluation.mandatoryGates[4].passed, false);
+});
+
+
 
