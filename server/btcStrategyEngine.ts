@@ -1452,18 +1452,22 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     telemetryDir === 'BULLISH'
       ? macd15m.hist != null &&
         (macd15m.hist > 0 ||
-          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist > macd15m.prevHist))
+          (macd15m.prevHist != null &&
+            macd15m.hist > macd15m.prevHist &&
+            (mode === 'ANALYSIS' || (rsi15mOk && macd15m.hist >= -atr15mFor1HGuard * 0.02))))
       : telemetryDir === 'BEARISH'
       ? macd15m.hist != null &&
         (macd15m.hist < 0 ||
-          (mode === 'ANALYSIS' && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist))
+          (macd15m.prevHist != null &&
+            macd15m.hist < macd15m.prevHist &&
+            (mode === 'ANALYSIS' || (rsi15mOk && macd15m.hist <= atr15mFor1HGuard * 0.02))))
       : false;
   const bbNotOverextended =
     bbWidth15mPct >= 0.12 &&
     (telemetryDir === 'BULLISH'
-      ? bbPos15m <= (mode === 'SURE' ? 0.94 : 0.96)
+      ? bbPos15m <= (mode === 'SURE' ? 0.92 : 0.96)
       : telemetryDir === 'BEARISH'
-      ? bbPos15m >= (mode === 'SURE' ? 0.06 : 0.04)
+      ? bbPos15m >= (mode === 'SURE' ? 0.08 : 0.04)
       : false);
 
   let score15m = 0;
@@ -1579,13 +1583,19 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         ? (ema21_5m - spotEntryProbe) / atr5mRaw
         : 0
       : 0;
+  const macd15mAcceleratingBull =
+    macd15m.hist != null && macd15m.prevHist != null && macd15m.hist > macd15m.prevHist;
+  const macd15mAcceleratingBear =
+    macd15m.hist != null && macd15m.prevHist != null && macd15m.hist < macd15m.prevHist;
+  const breakout5mBull = volRatio5m >= 1.5 && macd15mAcceleratingBull && emaDist5mInAtr <= 1.6;
+  const breakout5mBear = volRatio5m >= 1.5 && macd15mAcceleratingBear && emaDist5mInAtr <= 1.6;
   const notChasing5m =
     mode === 'ANALYSIS' ||
     (emaDist5mInAtr <= 1.75 &&
       (telemetryDir === 'BULLISH'
-        ? (rsi5m == null || (rsi5m >= 38 && rsi5m <= 76)) && bbPos5m <= 0.94
+        ? (rsi5m == null || (rsi5m >= 38 && rsi5m <= 76)) && bbPos5m <= (breakout5mBull ? 0.975 : 0.94)
         : telemetryDir === 'BEARISH'
-        ? (rsi5m == null || (rsi5m >= 24 && rsi5m <= 62)) && bbPos5m >= 0.06
+        ? (rsi5m == null || (rsi5m >= 24 && rsi5m <= 62)) && bbPos5m >= (breakout5mBear ? 0.025 : 0.06)
         : false));
 
   const retestTouchTol = atr5mRaw * 0.18;
@@ -1654,8 +1664,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const rejection5mBlocked =
     mode === 'SURE' &&
     lastClosed5m != null &&
-    range5mWick >= atr5mRaw * 0.45 &&
-    oppWickRatio5m >= 0.62;
+    ((range5mWick >= atr5mRaw * 0.85 && oppWickRatio5m >= 0.68) ||
+      (range5mWick >= atr5mRaw * 0.5 && oppWickRatio5m >= 0.82));
 
   const lastClosed15mForWick = closed15m[closed15m.length - 1];
   const range15mWick = lastClosed15mForWick ? Math.max(0.01, lastClosed15mForWick.high - lastClosed15mForWick.low) : 0;
@@ -1958,7 +1968,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       mode === 'SURE'
         ? Math.min(
             Number((spotEntry * 0.0175).toFixed(2)),
-            Math.max(Number((spotEntry * 0.0062).toFixed(2)), Number((atr5mRaw * 3.8).toFixed(2)))
+            Math.max(Number((spotEntry * 0.0062).toFixed(2)), Number((atr5mRaw * 4.5).toFixed(2)))
           )
         : Math.max(
             Number((spotEntry * 0.0022).toFixed(2)),
@@ -2071,7 +2081,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         mode === 'SURE' &&
         setup5M.supplyZone?.[0] != null &&
         setup5M.supplyZone[0] > spotEntry &&
-        setup5M.supplyZone[0] - spotEntry < stopDistance * 0.55;
+        setup5M.supplyZone[0] - spotEntry < stopDistance * 0.35 &&
+        setup5M.supplyZone[1] - setup5M.supplyZone[0] >= atr5mRaw * 0.5;
       const blockingWall = macroWallResistances.find((w) => {
         const wallClearanceR =
           mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
@@ -2087,9 +2098,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         structuralTarget != null
           ? Math.max(spotEntry + stopDistance * 1.5, structuralTarget - atr5mRaw * 0.4)
           : null;
-      const singleTp = Number((bufferedStructuralTarget ?? spotEntry + stopDistance * defaultRrMult).toFixed(2));
+      const singleTpRaw = bufferedStructuralTarget ?? spotEntry + stopDistance * defaultRrMult;
+      const singleTp =
+        bufferedStructuralTarget != null
+          ? Number((Math.ceil(singleTpRaw * 100) / 100).toFixed(2))
+          : Number(singleTpRaw.toFixed(2));
       const rrNum = stopDistance > 0 ? (singleTp - spotEntry) / stopDistance : 0;
-      const rrValid = rrNum >= 1.5 && blockingWall == null && !opposingZoneBlocked;
+      const rrValid = rrNum >= 1.495 && blockingWall == null && !opposingZoneBlocked;
 
       riskGatePass = validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable;
       riskGateDetail = atrChopBlocked
@@ -2167,7 +2182,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         mode === 'SURE' &&
         setup5M.demandZone?.[1] != null &&
         setup5M.demandZone[1] < spotEntry &&
-        spotEntry - setup5M.demandZone[1] < stopDistance * 0.55;
+        spotEntry - setup5M.demandZone[1] < stopDistance * 0.35 &&
+        setup5M.demandZone[1] - setup5M.demandZone[0] >= atr5mRaw * 0.5;
       const blockingWall = macroWallSupports.find((w) => {
         const wallClearanceR =
           mode === 'SURE' ? (w.isRecentClimax ? 1.15 : w.ageBars < 18 ? 1.15 : 1.12) : 1.15;
@@ -2183,9 +2199,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         structuralTarget != null
           ? Math.min(spotEntry - stopDistance * 1.5, structuralTarget + atr5mRaw * 0.4)
           : null;
-      const singleTp = Number((bufferedStructuralTarget ?? spotEntry - stopDistance * defaultRrMult).toFixed(2));
+      const singleTpRaw = bufferedStructuralTarget ?? spotEntry - stopDistance * defaultRrMult;
+      const singleTp =
+        bufferedStructuralTarget != null
+          ? Number((Math.floor(singleTpRaw * 100) / 100).toFixed(2))
+          : Number(singleTpRaw.toFixed(2));
       const rrNum = stopDistance > 0 ? (spotEntry - singleTp) / stopDistance : 0;
-      const rrValid = rrNum >= 1.5 && blockingWall == null && !opposingZoneBlocked;
+      const rrValid = rrNum >= 1.495 && blockingWall == null && !opposingZoneBlocked;
 
       riskGatePass = validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable;
       riskGateDetail = atrChopBlocked
@@ -2293,7 +2313,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     !climaxExhausted15m &&
     (mode === 'ANALYSIS'
       ? (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m)
-      : rsi15mOk && macd15mOk && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
+      : rsi15mOk && macd15mOk && bbNotOverextended && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
 
   const momentumBlockReasons: string[] = [];
   if (telemetryDir === 'NEUTRAL') {
@@ -2322,6 +2342,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     }
     if (!macd15mOk) {
       momentumBlockReasons.push(`15M MACD hist ${macd15m.hist != null ? macd15m.hist.toFixed(2) : 'N/A'} opposing`);
+    }
+    if (mode === 'SURE' && !bbNotOverextended) {
+      momentumBlockReasons.push(
+        bbWidth15mPct < 0.12
+          ? '15M tight Bollinger squeeze'
+          : `15M Bollinger %B extended (${Math.round(bbPos15m * 100)}%)`
+      );
     }
     if (!rsiMomentumOk1m) {
       momentumBlockReasons.push(`1M RSI ${rsi1m != null ? rsi1m.toFixed(1) : 'N/A'} outside range`);

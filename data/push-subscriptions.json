@@ -18,5 +18,15 @@
     },
     "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36",
     "updatedAt": "2026-12-10T02:41:07.465Z"
+  },
+  {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/fCKj2wBRn2E:APA91bFj3GAqCBDbidtREIFLNsemf1-bSyfTN9MRHWr_wKMuJWqTE7dTmVhgShl3kVQojEynvq_alwu0VfuAEOyoMHUcPkCFzmhAsMwJzriTlZQIAxftzmwDcKkVXiA42JFT0eYNV-Ox",
+    "expirationTime": null,
+    "keys": {
+      "p256dh": "BIVsHGHdZTVrzxnihIQjocZkWdTTVGtxTwDVq-paKcHOkX7GX1x-nToqizH2xQFzPd3N_HW90IPCRuBWhw3qzmQ",
+      "auth": "y8RhOLMBpGuh7_JEXETLcg"
+    },
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36",
+    "updatedAt": "2026-12-12T11:55:33.741Z"
   }
 ]

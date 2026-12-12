@@ -101,7 +101,7 @@ function makeBtcCandles(params: {
       if (i >= count - 12 && i <= count - 9) {
         delta = sign * -16;
       } else if (i > count - 9) {
-        delta = sign * 22;
+        delta = sign * (i >= count - 4 ? (i === count - 2 ? -18 : 6) : 20);
         vol = 58;
       } else {
         delta = sign * (i % 14 < 9 ? 18 : -15);
@@ -1119,6 +1119,50 @@ test('BTC SURE unlocks Gate 2 on strong DI>=10 + EMA/Supertrend breakout despite
   assert.ok((resNegMacd.evaluation.structure15M.macdHist ?? 1) <= 0);
   assert.notEqual(resNegMacd.evaluation.action, 'BUY');
   assert.equal(resNegMacd.evaluation.mandatoryGates[5].passed, false);
+});
+
+test('BTC SURE blocks 15M Bollinger extreme (%B < 0.08 SELL) while allowing moderate 5M pullback wicks (< 0.85xATR)', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. 15M extreme lower-band breakdown (%B < 0.08) must be blocked on SURE SELL
+  const sellBase = makeAlignedBtcDatasets(false);
+  const c15mOverextended = sellBase.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 4) return c;
+    const prevClose = idx === arr.length - 4 ? arr[idx - 1].close : arr[idx - 1].close - (idx - (arr.length - 4)) * 180;
+    const close = Number((prevClose - 180).toFixed(2));
+    return { ...c, open: prevClose, high: prevClose + 10, low: close - 15, close };
+  });
+  const resBbExt = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...sellBase, tf15m: makeBtcDataset('15m', c15mOverextended) },
+    quote: makeBtcQuote(sellBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resBbExt.evaluation.action, 'SELL');
+  assert.equal(resBbExt.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resBbExt.evaluation.mandatoryGates[5].detail.includes('Bollinger'));
+
+  // 2. Moderate-range 5M bar (< 0.85x ATR) with 65% wick must NOT trigger false 5M wick rejection block
+  const buyBase = makeAlignedBtcDatasets(true);
+  const c5mModWick = [...buyBase.tf5m.candles];
+  const last5 = c5mModWick[c5mModWick.length - 1];
+  const bodyTop = Math.max(last5.open, last5.close);
+  const bodyBot = Math.min(last5.open, last5.close);
+  // Construct small-range bar (below 0.85x ATR) with ~66% upper wick (below 82% pinbar floor)
+  c5mModWick[c5mModWick.length - 1] = {
+    ...last5,
+    high: Number((bodyTop + (bodyTop - bodyBot) * 1.9).toFixed(2)),
+    low: Number((bodyBot - 1).toFixed(2)),
+  };
+  const resModWick = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...buyBase, tf5m: makeBtcDataset('5m', c5mModWick) },
+    quote: makeBtcQuote(buyBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resModWick.evaluation.action, 'BUY', resModWick.evaluation.blockers.join(' | '));
 });
 
 
