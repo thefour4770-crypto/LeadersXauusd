@@ -852,11 +852,12 @@ export async function fetchBtcCandles(timeframe: Timeframe): Promise<CandleDatas
         () => fetchWeeklyAggregatedFromCoinbase()
       );
     } else {
-      // Kraken and Bitstamp return up-to-date forming + closed bars; keep Coinbase as tertiary fallback
+      // Align 1m/5m/15m/1H OHLC candles with primary Coinbase Spot BBO (deeper volume, zero cross-exchange drift);
+      // keep Kraken and Bitstamp as live fallbacks if Coinbase ever lags or fails.
       candidates.push(
+        () => fetchCoinbaseCandles(timeframe),
         () => fetchKrakenCandles(timeframe),
-        () => fetchBitstampCandles(timeframe),
-        () => fetchCoinbaseCandles(timeframe)
+        () => fetchBitstampCandles(timeframe)
       );
     }
 

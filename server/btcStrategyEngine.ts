@@ -1316,11 +1316,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const adxOk1H = adxOkStandard1H || adxOkReversal1H;
   const dmiBull1H =
     mode === 'SURE'
-      ? diSpreadBull > 1.5 && (stDir1H > 0 || diSpreadBull >= 6.0)
+      ? (diSpreadBull > 1.5 && (stDir1H > 0 || diSpreadBull >= 6.0)) ||
+        (diSpreadBull > 0 && emaBull1H && smaBull1H && stDir1H > 0)
       : diSpreadBull > 1.5 || (maBreakoutBull1H && diSpreadBull > 0);
   const dmiBear1H =
     mode === 'SURE'
-      ? diSpreadBear > 1.5 && (stDir1H < 0 || diSpreadBear >= 6.0)
+      ? (diSpreadBear > 1.5 && (stDir1H < 0 || diSpreadBear >= 6.0)) ||
+        (diSpreadBear > 0 && emaBear1H && smaBear1H && stDir1H < 0)
       : diSpreadBear > 1.5 || (maBreakdownBear1H && diSpreadBear > 0);
 
   let bias1H: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = 'NEUTRAL';
@@ -1353,8 +1355,70 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     }
   }
 
+  const c15m = closed15m.map((c) => c.close);
+  const price15m = c15m[c15m.length - 1];
+  const ema9_15m = lastNonNull(emaArray(c15m, 9)).value;
+  const ema21_15m = lastNonNull(emaArray(c15m, 21)).value;
+  const ema50_15m = lastNonNull(emaArray(c15m, 50)).value;
+  const st15m = supertrendSeries(closed15m, 10, 3);
+  const stDir15m = st15m.dir[st15m.dir.length - 1] ?? 0;
+  const dmi15m = dmiAdxSeries(closed15m, 14);
+  const adx15m = lastNonNull(dmi15m.adx).value;
+  const plusDI15m = lastNonNull(dmi15m.plusDI).value;
+  const minusDI15m = lastNonNull(dmi15m.minusDI).value;
+
+  const emaFlow15mBull =
+    adx15m != null &&
+    adx15m >= 20 &&
+    plusDI15m != null &&
+    minusDI15m != null &&
+    plusDI15m - minusDI15m >= 2.5 &&
+    stDir15m > 0 &&
+    ema9_15m != null &&
+    ema21_15m != null &&
+    ema50_15m != null &&
+    price15m > ema9_15m &&
+    ema9_15m > ema21_15m &&
+    ema21_15m >= ema50_15m;
+  const emaFlow15mBear =
+    adx15m != null &&
+    adx15m >= 20 &&
+    plusDI15m != null &&
+    minusDI15m != null &&
+    minusDI15m - plusDI15m >= 2.5 &&
+    stDir15m < 0 &&
+    ema9_15m != null &&
+    ema21_15m != null &&
+    ema50_15m != null &&
+    price15m < ema9_15m &&
+    ema9_15m < ema21_15m &&
+    ema21_15m <= ema50_15m;
+
+  // When 1H is mid-transition (NEUTRAL) with fast 1H EMA already supporting direction
+  // and 15M printing strong trend flow + aligned structure, promote effectiveBias1H cleanly
+  // while keeping trend1H.bias truthful.
+  const lead15mBull =
+    mode === 'SURE' &&
+    bias1H === 'NEUTRAL' &&
+    emaFastBull1H &&
+    struct15m.direction === 'BULLISH' &&
+    emaFlow15mBull &&
+    adx15m != null &&
+    adx15m >= 22;
+  const lead15mBear =
+    mode === 'SURE' &&
+    bias1H === 'NEUTRAL' &&
+    emaFastBear1H &&
+    struct15m.direction === 'BEARISH' &&
+    emaFlow15mBear &&
+    adx15m != null &&
+    adx15m >= 22;
+  const is15mLed = lead15mBull || lead15mBear;
+  const effectiveBias1H: 'BULLISH' | 'BEARISH' | 'NEUTRAL' =
+    bias1H !== 'NEUTRAL' ? bias1H : lead15mBull ? 'BULLISH' : lead15mBear ? 'BEARISH' : 'NEUTRAL';
+
   const telemetryDir: 'BULLISH' | 'BEARISH' | 'NEUTRAL' =
-    bias1H !== 'NEUTRAL' ? bias1H : struct15m.direction;
+    effectiveBias1H !== 'NEUTRAL' ? effectiveBias1H : struct15m.direction;
 
   let score1H = 0;
   if (bias1H !== 'NEUTRAL') {
@@ -1362,6 +1426,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     score1H += fullStack ? 8 : 6;
     score1H += adxVal1H != null && adxVal1H >= 25 ? 4 : 3;
     score1H += 3;
+  } else if (is15mLed) {
+    score1H = 11;
   } else if (bullCluster1H || bearCluster1H) {
     score1H += 5;
     if (dmiBull1H || dmiBear1H) score1H += 2;
@@ -1392,6 +1458,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     summary:
       bias1H !== 'NEUTRAL'
         ? `1H major trend ${bias1H}: EMA/SMA/Supertrend cluster aligned, ADX ${adxVal1H?.toFixed(1)}, DMI (+${plusDI1H?.toFixed(1)}/-${minusDI1H?.toFixed(1)}).`
+        : is15mLed
+        ? `15M-Led Intraday Trend ${effectiveBias1H}: 1H EMA9/21 supports flow while 15M ADX ${adx15m?.toFixed(1)}, EMA9/21/50, Supertrend & structure confirm.`
         : bias1HLiveReversed
         ? `1H trend paused (current 15M broke decisively across prior closed 1H close ${lastClosed1HBar?.close?.toFixed(2)} — active intraday reversal).`
         : `1H trend NEUTRAL (${stDir1H > 0 ? 'ST Bull' : 'ST Bear'}, ADX ${adxVal1H?.toFixed(1) ?? 'N/A'} — awaiting clear aligned trend).`,
@@ -1400,15 +1468,12 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   // =========================================================================
   // 2. 15M — MARKET STRUCTURE (20 points max)
   // =========================================================================
-  const c15m = closed15m.map((c) => c.close);
-  const ema21_15m = lastNonNull(emaArray(c15m, 21)).value;
   const rsi15m = lastNonNull(rsiArray(c15m, 14)).value;
   const macd15m = macdSeries(c15m, 12, 26, 9);
   const bb15m = bollingerArrays(c15m, 20, 2);
   const bbU15m = lastNonNull(bb15m.upper).value;
   const bbL15m = lastNonNull(bb15m.lower).value;
   const bbM15m = lastNonNull(bb15m.mid).value;
-  const price15m = c15m[c15m.length - 1];
   const emaDist15mInAtr =
     ema21_15m != null && atr15mFor1HGuard > 0 ? Math.abs(price15m - ema21_15m) / atr15mFor1HGuard : 0;
   const climaxExhausted15m = mode === 'SURE' && emaDist15mInAtr > 2.1;
@@ -1424,14 +1489,19 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       ? 'Extended Lower Band'
       : `Healthy Envelope (${Math.round(bbPos15m * 100)}%B)`;
 
-  const agreesWith1H = bias1H !== 'NEUTRAL' && struct15m.direction === bias1H;
+  const matchingEmaFlow15m =
+    (effectiveBias1H === 'BULLISH' && emaFlow15mBull) ||
+    (effectiveBias1H === 'BEARISH' && emaFlow15mBear);
+  const agreesWith1H =
+    effectiveBias1H !== 'NEUTRAL' &&
+    (struct15m.direction === effectiveBias1H || (struct15m.direction === 'NEUTRAL' && matchingEmaFlow15m));
   const opposingChoch15m =
-    (bias1H === 'BULLISH' && struct15m.chochDetected === 'BEARISH') ||
-    (bias1H === 'BEARISH' && struct15m.chochDetected === 'BULLISH');
+    (effectiveBias1H === 'BULLISH' && struct15m.chochDetected === 'BEARISH') ||
+    (effectiveBias1H === 'BEARISH' && struct15m.chochDetected === 'BULLISH');
   const hasBosOrChoch15m =
     !opposingChoch15m &&
-    ((bias1H === 'BULLISH' && (struct15m.bosDetected === 'BULLISH' || struct15m.chochDetected === 'BULLISH')) ||
-      (bias1H === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH')));
+    ((effectiveBias1H === 'BULLISH' && (struct15m.bosDetected === 'BULLISH' || struct15m.chochDetected === 'BULLISH')) ||
+      (effectiveBias1H === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH')));
   const hasBosOrChochTelemetry15m =
     (telemetryDir === 'BULLISH' && (struct15m.bosDetected === 'BULLISH' || struct15m.chochDetected === 'BULLISH')) ||
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
@@ -1474,10 +1544,11 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   if (agreesWith1H) {
     score15m += 7;
     if (hasBosOrChoch15m) score15m += 5;
+    else if (matchingEmaFlow15m) score15m += 3;
     if (rsi15mOk) score15m += 3;
     if (macd15mOk) score15m += 3;
     if (bbNotOverextended) score15m += 2;
-  } else if (bias1H === 'NEUTRAL' && struct15m.direction !== 'NEUTRAL') {
+  } else if (effectiveBias1H === 'NEUTRAL' && struct15m.direction !== 'NEUTRAL') {
     score15m += 4;
     if (hasBosOrChochTelemetry15m) score15m += 3;
     if (rsi15mOk) score15m += 2;
@@ -1498,8 +1569,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     macdHist: macd15m.hist != null ? Number(macd15m.hist.toFixed(2)) : null,
     bollingerContext: bbContext15m,
     summary: agreesWith1H
-      ? `15M agrees with 1H (${struct15m.direction}) — BOS:${struct15m.bosDetected} CHoCH:${struct15m.chochDetected}, RSI ${rsi15m?.toFixed(1)}, ${bbContext15m}.`
-      : `15M structure (${struct15m.direction}) conflicts or lacks confirmation vs 1H (${bias1H}).`,
+      ? `15M agrees with ${is15mLed ? 'intraday' : '1H'} bias (${struct15m.direction}${struct15m.direction === 'NEUTRAL' && matchingEmaFlow15m ? '/EMA-Flow' : ''}) — BOS:${struct15m.bosDetected} CHoCH:${struct15m.chochDetected}, RSI ${rsi15m?.toFixed(1)}, ${bbContext15m}.`
+      : `15M structure (${struct15m.direction}) conflicts or lacks confirmation vs 1H (${effectiveBias1H}).`,
   };
 
   // =========================================================================
@@ -1557,7 +1628,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const sweepMatchesTelemetry =
     (telemetryDir === 'BULLISH' && sweepRetest5m.liquiditySweep === 'BULLISH_SWEEP') ||
     (telemetryDir === 'BEARISH' && sweepRetest5m.liquiditySweep === 'BEARISH_SWEEP');
-  const sweepMatchesDir = bias1H !== 'NEUTRAL' && sweepMatchesTelemetry;
+  const sweepMatchesDir = effectiveBias1H !== 'NEUTRAL' && sweepMatchesTelemetry;
 
   const spotEntryProbe = Number(quote.mid.toFixed(2));
   const range1HForStall = lastClosed1HBar ? Math.max(0.01, lastClosed1HBar.high - lastClosed1HBar.low) : 0;
@@ -1637,13 +1708,13 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     ema21_5m != null &&
     (telemetryDir === 'BULLISH'
       ? ema9_5m > ema21_5m &&
-        (ema50_5m == null || ema21_5m >= ema50_5m) &&
-        emaDist5mInAtr >= -0.2 &&
-        emaDist5mInAtr <= 1.2
+        (ema50_5m == null || price5m >= ema50_5m) &&
+        emaDist5mInAtr >= -0.35 &&
+        emaDist5mInAtr <= 1.5
       : ema9_5m < ema21_5m &&
-        (ema50_5m == null || ema21_5m <= ema50_5m) &&
-        emaDist5mInAtr >= -0.2 &&
-        emaDist5mInAtr <= 1.2);
+        (ema50_5m == null || price5m <= ema50_5m) &&
+        emaDist5mInAtr >= -0.35 &&
+        emaDist5mInAtr <= 1.5);
   const lastClosed5m = closed5m[closed5m.length - 1];
   const opposingBody5m =
     telemetryDir === 'BULLISH'
@@ -1821,7 +1892,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     lastClosed1m.volume === 0 || volInfo1m.volumeType === 'TICK_PROXY'
       ? barRange1m >= atr5mRaw * 0.1 || volRatio5m >= 0.65
       : mode === 'SURE'
-      ? (volRatio1m >= 0.55 && volRatio5m >= 0.45) || (volRatio1m >= 0.3 && volRatio5m >= 0.9)
+      ? volRatio1m >= 1.1 || (volRatio1m >= 0.55 && volRatio5m >= 0.45) || (volRatio1m >= 0.3 && volRatio5m >= 0.9)
       : volRatio1m >= 0.55 || volRatio5m >= 0.7;
   const candleDirMatches =
     (telemetryDir === 'BULLISH' && closedBullCandle) || (telemetryDir === 'BEARISH' && closedBearCandle);
@@ -1932,7 +2003,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   // =========================================================================
   const spotEntry = Number(quote.mid.toFixed(2));
   const candidateDirection: 'BUY' | 'SELL' | 'NONE' =
-    bias1H === 'BULLISH' ? 'BUY' : bias1H === 'BEARISH' ? 'SELL' : 'NONE';
+    effectiveBias1H === 'BULLISH' ? 'BUY' : effectiveBias1H === 'BEARISH' ? 'SELL' : 'NONE';
 
   let tradeLevels: TradeLevelsAnalysis | undefined;
   let riskGatePass = false;
@@ -1959,10 +2030,11 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     const sellAdverseBasisOffset = crossExchangeDelta > 0 ? Math.min(boundedBasisMargin, atr5mRaw * 1.2) : 0;
 
     const atr15mRaw = getLatestAtrSafe(closed15m, 14);
-    const atrBasedMinFloor = Math.max(
-      atr5mRaw * 2.1,
-      (atr15mRaw != null && Number.isFinite(atr15mRaw) && atr15mRaw > 0 ? atr15mRaw : atr5mRaw * 1.5) * 1.3
-    );
+    const atr15mSafe =
+      atr15mRaw != null && Number.isFinite(atr15mRaw) && atr15mRaw > 0 ? atr15mRaw : atr5mRaw * 1.5;
+    const atrBasedMinFloor = is15mLed
+      ? Math.max(atr5mRaw * 1.75, atr15mSafe * 1.0)
+      : Math.max(atr5mRaw * 2.1, atr15mSafe * 1.3);
 
     const maxStopDist =
       mode === 'SURE'
@@ -1974,8 +2046,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
             Number((spotEntry * 0.0022).toFixed(2)),
             Number((atr5mRaw * 3.9).toFixed(2))
           );
+    const minStopFloorPct = mode === 'SURE' ? (is15mLed ? 0.0045 : 0.0062) : 0.0028;
     const minStopDist = Math.max(
-      Number((spotEntry * (mode === 'SURE' ? 0.0062 : 0.0028)).toFixed(2)),
+      Number((spotEntry * minStopFloorPct).toFixed(2)),
       mode === 'SURE'
         ? Math.min(Number((maxStopDist * 0.85).toFixed(2)), Number(atrBasedMinFloor.toFixed(2)))
         : Number((atr5mRaw * 0.95).toFixed(2))
@@ -2029,7 +2102,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       mode === 'SURE'
         ? Math.max(
             minStopDist + spotEntry * 0.0006,
-            Math.min(maxStopDist * 0.94, Math.max(atr5mRaw * 2.6, (atr15mRaw ?? atr5mRaw * 1.5) * 1.65))
+            Math.min(
+              maxStopDist * 0.94,
+              Math.max(atr5mRaw * (is15mLed ? 2.1 : 2.6), atr15mSafe * (is15mLed ? 1.2 : 1.65))
+            )
           )
         : atr5mRaw * 1.75;
     const structSearch5m = Math.max(atr5mRaw * 4.0, spotEntry * 0.0085);
@@ -2075,8 +2151,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const stopDistance = Number((spotEntry - rawStop).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
 
-      const minTarget = spotEntry + stopDistance * 1.55;
-      const maxTarget = spotEntry + stopDistance * (mode === 'SURE' ? 2.0 : 2.8);
+      const minTarget = spotEntry + stopDistance * (is15mLed ? 1.5 : 1.55);
+      const maxTarget = spotEntry + stopDistance * (mode === 'SURE' ? (is15mLed ? 1.52 : 2.0) : 2.8);
       const targetPool = Array.from(new Set([...spotResistances5m, ...majorResistances])).sort((a, b) => a - b);
       const structuralTarget = targetPool.find((r) => r >= minTarget && r <= maxTarget);
       const opposingZoneBlocked =
@@ -2092,7 +2168,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       })?.price;
       const defaultRrMult =
         mode === 'SURE'
-          ? 1.62
+          ? is15mLed
+            ? 1.52
+            : 1.62
           : stopDistance > Math.max(spotEntry * 0.0028, atr5mRaw * 1.9)
           ? 1.6
           : 1.8;
@@ -2176,8 +2254,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const stopDistance = Number((rawStop - spotEntry).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
 
-      const minTarget = spotEntry - stopDistance * 1.55;
-      const maxTarget = spotEntry - stopDistance * (mode === 'SURE' ? 2.0 : 2.8);
+      const minTarget = spotEntry - stopDistance * (is15mLed ? 1.5 : 1.55);
+      const maxTarget = spotEntry - stopDistance * (mode === 'SURE' ? (is15mLed ? 1.52 : 2.0) : 2.8);
       const targetPool = Array.from(new Set([...spotSupports5m, ...majorSupports])).sort((a, b) => b - a);
       const structuralTarget = targetPool.find((s) => s <= minTarget && s >= maxTarget);
       const opposingZoneBlocked =
@@ -2193,7 +2271,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       })?.price;
       const defaultRrMult =
         mode === 'SURE'
-          ? 1.62
+          ? is15mLed
+            ? 1.52
+            : 1.62
           : stopDistance > Math.max(spotEntry * 0.0028, atr5mRaw * 1.9)
           ? 1.6
           : 1.8;
@@ -2246,7 +2326,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const rawTotalScore = Math.round(
     score1H + score15m + score5mSetup + scoreSweepRetest + score1m + scoreVolumeObv + scoreMomentum
   );
-  const totalScore = Math.min(bias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
+  const totalScore = Math.min(effectiveBias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
   const scoreCategory = scoreCategoryFromScore(totalScore);
   const minScoreRequired = mode === 'SURE' ? 82 : 75;
 
@@ -2256,7 +2336,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       score: score1H,
       maxScore: 15,
       detail: trend1H.summary,
-      passed: bias1H !== 'NEUTRAL' && score1H >= 11,
+      passed: effectiveBias1H !== 'NEUTRAL' && score1H >= 11,
     },
     {
       category: '15M Market Structure',
@@ -2270,14 +2350,14 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       score: score5mSetup,
       maxScore: 25,
       detail: setup5M.summary,
-      passed: bias1H !== 'NEUTRAL' && direction5m !== 'NEUTRAL' && volatilityRegime5m === 'VALID',
+      passed: effectiveBias1H !== 'NEUTRAL' && direction5m !== 'NEUTRAL' && volatilityRegime5m === 'VALID',
     },
     {
       category: 'Liquidity Sweep & Retest',
       score: scoreSweepRetest,
       maxScore: 15,
       detail: `Sweep: ${sweepRetest5m.liquiditySweep} · Retest: ${sweepRetest5m.retestConfirmed ? 'Confirmed' : 'Pending'}`,
-      passed: bias1H !== 'NEUTRAL' && (sweepMatchesDir || sweepRetest5m.retestConfirmed),
+      passed: effectiveBias1H !== 'NEUTRAL' && (sweepMatchesDir || sweepRetest5m.retestConfirmed),
     },
     {
       category: '1M Entry Confirmation',
@@ -2291,14 +2371,14 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       score: scoreVolumeObv,
       maxScore: 5,
       detail: `5M Vol ${volRatio5m.toFixed(2)}× (OBV ${obvAligned5m ? 'aligned' : 'flat/opposing'}) · 1M Vol ${volRatio1m.toFixed(2)}×`,
-      passed: bias1H !== 'NEUTRAL' && obvAligned5m && (volumeConfirmed5m || volumeOk1m),
+      passed: effectiveBias1H !== 'NEUTRAL' && obvAligned5m && (volumeConfirmed5m || volumeOk1m),
     },
     {
       category: 'Momentum Confirmation',
       score: scoreMomentum,
       maxScore: 5,
       detail: `15M RSI ${rsi15m?.toFixed(1) ?? 'N/A'} / MACD ${macd15m.hist?.toFixed(2) ?? 'N/A'} · 1M RSI ${rsi1m?.toFixed(1) ?? 'N/A'}`,
-      passed: bias1H !== 'NEUTRAL' && (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m),
+      passed: effectiveBias1H !== 'NEUTRAL' && (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m),
     },
   ];
 
@@ -2372,8 +2452,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         : feedIntegrity.blockingReasons.join(' '),
     },
     {
-      label: `1H Major Trend Established (ADX >= ${minAdx1H})`,
-      passed: bias1H !== 'NEUTRAL',
+      label: is15mLed
+        ? '15M-Led Intraday Trend Validated (1H EMA9/21 Aligned)'
+        : `1H Major Trend Established (ADX >= ${minAdx1H})`,
+      passed: effectiveBias1H !== 'NEUTRAL',
       detail: trend1H.summary,
     },
     {
@@ -2424,7 +2506,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   if (allGatesPassed && tradeLevels && candidateDirection !== 'NONE') {
     action = candidateDirection;
     direction = candidateDirection;
-  } else if (totalScore >= 60 && bias1H !== 'NEUTRAL' && agreesWith1H) {
+  } else if (totalScore >= 60 && effectiveBias1H !== 'NEUTRAL' && agreesWith1H) {
     action = 'WAIT';
   } else {
     action = 'NO TRADE';
@@ -2438,7 +2520,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       totalScore,
       scoreCategory,
       scoreBreakdown,
-      overallDirection: bias1H,
+      overallDirection: effectiveBias1H,
       trend1H,
       structure15M,
       setup5M,

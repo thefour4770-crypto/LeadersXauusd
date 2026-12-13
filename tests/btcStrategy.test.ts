@@ -568,7 +568,7 @@ test('BTC UTC minute scan alignment helpers handle minute boundaries accurately'
   );
 });
 
-test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-stale candle feeds', async () => {
+test('fetchBtcCandles prioritizes live Coinbase 1m feed with Kraken/Bitstamp fallback and rejects 5m-stale candle feeds', async () => {
   __resetBtcMarketDataCachesForTest();
   const originalFetch = globalThis.fetch;
   const nowSec = Math.floor(Date.now() / 1000);
@@ -581,9 +581,9 @@ test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-s
       return [t, String(p), String(p + 15), String(p - 15), String(p + 5), String(p), '12.5', 40];
     });
 
-  const makeCoinbaseStaleRows = () =>
+  const makeCoinbaseRows = (endSec: number) =>
     Array.from({ length: 40 }, (_, i) => {
-      const t = currentMinSec - 360 - (39 - i) * 60; // 6m stale
+      const t = endSec - (39 - i) * 60;
       const p = 46_000 + i * 2;
       return [t, p - 15, p + 15, p, p + 5, 10.5];
     });
@@ -603,9 +603,15 @@ test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-s
     });
 
   try {
-    // Case 1: Kraken is stale (5m old) and Bitstamp is fresh -> skips stale Kraken, returns live Bitstamp
+    // Case 1: Coinbase & Kraken are stale (6m old) while Bitstamp is fresh -> skips stale feeds, returns live Bitstamp
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('coinbase.com')) {
+        return new Response(JSON.stringify(makeCoinbaseRows(currentMinSec - 360)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url.includes('api.kraken.com')) {
         return new Response(
           JSON.stringify({ error: [], result: { XXBTZUSD: makeKrakenRows(currentMinSec - 360), last: 1 } }),
@@ -618,10 +624,7 @@ test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-s
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
-      return new Response(JSON.stringify(makeCoinbaseStaleRows()), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response('unexpected', { status: 500 });
     }) as typeof fetch;
 
     const dsBitstamp = await fetchBtcCandles('1m');
@@ -630,23 +633,23 @@ test('fetchBtcCandles prioritizes live Kraken/Bitstamp 1m feeds and rejects 5m-s
     const integrity1 = validateBtcCandleSeriesIntegrity(dsBitstamp.candles, '1m', nowSec, 240);
     assert.equal(integrity1.valid, true, integrity1.staleReason ?? '');
 
-    // Case 2: Fresh reset -> Kraken live should win on first request
+    // Case 2: Fresh reset -> Coinbase live wins on first request (aligned with Coinbase Spot BBO)
     __resetBtcMarketDataCachesForTest();
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes('api.kraken.com')) {
-        return new Response(
-          JSON.stringify({ error: [], result: { XXBTZUSD: makeKrakenRows(currentMinSec), last: 1 } }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
+      if (url.includes('coinbase.com')) {
+        return new Response(JSON.stringify(makeCoinbaseRows(currentMinSec)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       }
       return new Response('unexpected', { status: 500 });
     }) as typeof fetch;
 
-    const dsKraken = await fetchBtcCandles('1m');
-    assert.equal(dsKraken.candleSource, 'Kraken Spot (XBT/USD)');
-    assert.equal(dsKraken.freshness, 'LIVE');
-    const integrity2 = validateBtcCandleSeriesIntegrity(dsKraken.candles, '1m', nowSec, 240);
+    const dsCoinbase = await fetchBtcCandles('1m');
+    assert.equal(dsCoinbase.candleSource, 'Coinbase Exchange Spot (BTC-USD)');
+    assert.equal(dsCoinbase.freshness, 'LIVE');
+    const integrity2 = validateBtcCandleSeriesIntegrity(dsCoinbase.candles, '1m', nowSec, 240);
     assert.equal(integrity2.valid, true, integrity2.staleReason ?? '');
   } finally {
     globalThis.fetch = originalFetch;
@@ -1190,13 +1193,21 @@ test('BTC SURE enforces >=0.62% SL floor, discovers support up to 0.85% on low 5
     `Expected riskPoints >= 0.62% (${(spot * 0.0062).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
   );
 
-  // 2. Dead 5M volume (< 0.45x 20-bar average) must block SURE entry even if 1M bar prints >= 0.55x volume
+  // 2. Dead 5M volume (< 0.45x 20-bar average) blocks SURE entry when 1M bar has modest <1.1x volume,
+  //    while a genuine >= 1.1x 1M volume surge passes Gate 5 even if prior closed 5M volume lagged.
   const deadVolBase = makeAlignedBtcDatasets(true);
   const c5mDeadVol = deadVolBase.tf5m.candles.map((c, idx, arr) =>
     idx === arr.length - 1 ? { ...c, volume: 4 } : { ...c, volume: 80 }
   );
+  const c1mModestVol = deadVolBase.tf1m.candles.map((c, idx, arr) =>
+    idx === arr.length - 1 ? { ...c, volume: 30 } : { ...c, volume: 40 }
+  );
   const resDeadVol = evaluateBtcStrictMultiTimeframeStrategy({
-    datasets: { ...deadVolBase, tf5m: makeBtcDataset('5m', c5mDeadVol) },
+    datasets: {
+      ...deadVolBase,
+      tf5m: makeBtcDataset('5m', c5mDeadVol),
+      tf1m: makeBtcDataset('1m', c1mModestVol),
+    },
     quote: makeBtcQuote(deadVolBase.spotMid),
     indicatorConfigs: indicators,
     mode: 'SURE',
@@ -1204,7 +1215,201 @@ test('BTC SURE enforces >=0.62% SL floor, discovers support up to 0.85% on low 5
   });
   assert.notEqual(resDeadVol.evaluation.action, 'BUY');
   assert.equal(resDeadVol.evaluation.mandatoryGates[4].passed, false);
+
+  const resSurge1m = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      ...deadVolBase,
+      tf5m: makeBtcDataset('5m', c5mDeadVol),
+    },
+    quote: makeBtcQuote(deadVolBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resSurge1m.evaluation.mandatoryGates[4].passed, true);
+
+  // 3. Full 1H MA + Supertrend alignment with fresh +DI > -DI crossover (0 < spread <= 1.5) unlocks Gate 2
+  const diCrossBase = makeAlignedBtcDatasets(true);
+  const c1HCross = diCrossBase.tf1H.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 18 || idx >= arr.length - 6) return c;
+    // Brief mid-window pullback cools +DI/-DI spread to ~0.2-1.2 before resuming above EMA/SMA/Supertrend
+    const dip = (idx - (arr.length - 19)) * 75;
+    const close = Number((c.close - dip).toFixed(2));
+    return { ...c, open: Number((close + 40).toFixed(2)), high: Number((close + 60).toFixed(2)), low: Number((close - 80).toFixed(2)), close };
+  });
+  const resDiCross = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...diCrossBase, tf1H: makeBtcDataset('1H', c1HCross) },
+    quote: makeBtcQuote(diCrossBase.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resDiCross.evaluation.trend1H.bias, 'BULLISH');
+  assert.equal(resDiCross.evaluation.mandatoryGates[1].passed, true);
 });
 
+test('BTC SURE supports 15M-led intraday entries when 1H EMA9/21 aligns, blocks when 1H opposes, and accepts 15M EMA flow fallback', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+  const shiftBars = (arr: Candle[], delta: number) =>
+    arr.map((c) => ({
+      ...c,
+      open: Number((c.open + delta).toFixed(2)),
+      high: Number((c.high + delta).toFixed(2)),
+      low: Number((c.low + delta).toFixed(2)),
+      close: Number((c.close + delta).toFixed(2)),
+    }));
 
+  // 1. 1H is NEUTRAL (flat ADX < 18, price below EMA50) while fast 1H EMA (price > EMA9 > EMA21) supports BULLISH,
+  //    and 15M prints strong bullish trend + ADX >= 22 -> unlocks 15M-led SURE BUY with >= 0.45% SL and >= 1.5R TP.
+  const c1HLead: Candle[] = base.tf1H.candles.map((c, idx, arr) => {
+    const t = c.time;
+    const basePx = 90_000;
+    let close = basePx;
+    if (idx < arr.length - 40) {
+      close = basePx + 2_200; // keeps EMA50/SMA50 above current price so full bullCluster1H stays false
+    } else if (idx < arr.length - 12) {
+      close = basePx - 350 + (idx % 2 === 0 ? 45 : -45);
+    } else {
+      const stepIdx = idx - (arr.length - 12);
+      close = basePx - 280 + stepIdx * 28;
+    }
+    const open = Number((close - 18).toFixed(2));
+    return {
+      time: t,
+      open,
+      high: Number((Math.max(open, close) + 35).toFixed(2)),
+      low: Number((Math.min(open, close) - 35).toFixed(2)),
+      close: Number(close.toFixed(2)),
+      volume: 42,
+    };
+  });
+  const end1HLead = c1HLead[c1HLead.length - 1].close;
+  const delta15mLead = end1HLead - base.tf15m.candles[base.tf15m.candles.length - 1].close;
+  const c15mStrong = shiftBars(base.tf15m.candles, delta15mLead).map((c, idx, arr) => {
+    if (idx < arr.length - 22) return c;
+    const steps = idx - (arr.length - 23);
+    const boost = steps * 3.5;
+    const close = Number((c.close + boost).toFixed(2));
+    const open = Number((c.open + boost - 3).toFixed(2));
+    return {
+      ...c,
+      open,
+      close,
+      high: Number((Math.max(open, close) + 28).toFixed(2)),
+      low: Number((Math.min(open, close) - 18).toFixed(2)),
+    };
+  });
+  const spotLead = c15mStrong[c15mStrong.length - 1].close;
+  const delta5mLead = spotLead - base.tf5m.candles[base.tf5m.candles.length - 1].close;
+  const delta1mLead = spotLead - base.tf1m.candles[base.tf1m.candles.length - 1].close;
 
+  const res15mLed = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeBtcDataset('1H', c1HLead),
+      tf15m: makeBtcDataset('15m', c15mStrong),
+      tf5m: makeBtcDataset('5m', shiftBars(base.tf5m.candles, delta5mLead)),
+      tf1m: makeBtcDataset('1m', shiftBars(base.tf1m.candles, delta1mLead)),
+    },
+    quote: makeBtcQuote(Number((spotLead + 4).toFixed(2)), SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(res15mLed.evaluation.trend1H.bias, 'NEUTRAL');
+  assert.equal(res15mLed.evaluation.overallDirection, 'BULLISH');
+  assert.equal(res15mLed.evaluation.action, 'BUY', res15mLed.evaluation.blockers.join(' | '));
+  assert.ok(res15mLed.tradeLevels != null);
+  assert.ok(
+    res15mLed.tradeLevels.riskPoints >= Number((spotLead * 0.0045).toFixed(2)) - 0.05,
+    `Expected >= 0.45% SL, got ${res15mLed.tradeLevels.riskPoints}`
+  );
+  const rr15m =
+    (res15mLed.tradeLevels.takeProfit1 - res15mLed.tradeLevels.referencePrice) /
+    res15mLed.tradeLevels.riskPoints;
+  assert.ok(rr15m >= 1.5, `Expected R:R >= 1.5, got ${rr15m}`);
+
+  // 2. When 1H is NEUTRAL with opposing fast EMA (price < EMA9 < EMA21), 15M-led BUY must stay blocked.
+  const c1HOpposing = base.tf1H.candles.map((c, idx, arr) => {
+    const t = c.time;
+    const basePx = 90_000;
+    let close = basePx;
+    if (idx < arr.length - 40) {
+      close = basePx - 1_500;
+    } else if (idx < arr.length - 5) {
+      close = basePx + (idx % 2 === 0 ? 30 : -30);
+    } else {
+      close = basePx - (idx - (arr.length - 6)) * 24;
+    }
+    const open = Number((close + 12).toFixed(2));
+    return {
+      time: t,
+      open,
+      high: Number((Math.max(open, close) + 28).toFixed(2)),
+      low: Number((Math.min(open, close) - 28).toFixed(2)),
+      close: Number(close.toFixed(2)),
+      volume: 42,
+    };
+  });
+  const end1HOpp = c1HOpposing[c1HOpposing.length - 1].close;
+  const delta15Opp = end1HOpp - c15mStrong[c15mStrong.length - 1].close;
+  const c15mOppAligned = shiftBars(c15mStrong, delta15Opp);
+  const spotOpp = c15mOppAligned[c15mOppAligned.length - 1].close;
+  const resOpp = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeBtcDataset('1H', c1HOpposing),
+      tf15m: makeBtcDataset('15m', c15mOppAligned),
+      tf5m: makeBtcDataset('5m', shiftBars(base.tf5m.candles, spotOpp - base.tf5m.candles[base.tf5m.candles.length - 1].close)),
+      tf1m: makeBtcDataset('1m', shiftBars(base.tf1m.candles, spotOpp - base.tf1m.candles[base.tf1m.candles.length - 1].close)),
+    },
+    quote: makeBtcQuote(Number((spotOpp + 4).toFixed(2)), SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resOpp.evaluation.action, 'BUY');
+  assert.equal(resOpp.evaluation.mandatoryGates[1].passed, false);
+
+  // 3. When 1H is BULLISH and 15M swing structure is NEUTRAL while 15M EMA9>21>=50 + ST=+1 + ADX>=20 align,
+  //    structure15M.agreesWith1H passes via EMA/Supertrend flow fallback.
+  const c15mNeutralStruct = base.tf15m.candles.map((c) => ({ ...c }));
+  const n = c15mNeutralStruct.length;
+  const lastPrice = c15mNeutralStruct[n - 1].close;
+  const setBar = (idx: number, open: number, close: number, high: number, low: number) => {
+    const hi = Number(Math.max(open, close, high).toFixed(2));
+    const lo = Number(Math.min(open, close, low).toFixed(2));
+    c15mNeutralStruct[idx] = {
+      ...c15mNeutralStruct[idx],
+      open: Number(open.toFixed(2)),
+      close: Number(close.toFixed(2)),
+      high: hi,
+      low: lo,
+    };
+  };
+  // Fill n-16..n-1 explicitly so detectSwings finds exact descending highs (+130 -> +95) and descending lows (-75 -> -95)
+  // while keeping posInSwingRange ~= 0.50, EMA9>21>=50, ST=+1, ADX>=20, and no recent bull reversal CHoCH.
+  for (let i = n - 16; i <= n - 1; i++) {
+    setBar(i, lastPrice - 15, lastPrice - 10, lastPrice + 12, lastPrice - 25);
+  }
+  setBar(n - 13, lastPrice - 15, lastPrice - 10, lastPrice + 130, lastPrice - 25);
+  setBar(n - 10, lastPrice - 25, lastPrice - 30, lastPrice + 5, lastPrice - 75);
+  setBar(n - 7, lastPrice - 15, lastPrice - 10, lastPrice + 95, lastPrice - 25);
+  setBar(n - 4, lastPrice - 25, lastPrice - 30, lastPrice + 5, lastPrice - 95);
+  setBar(n - 3, lastPrice - 25, lastPrice - 18, lastPrice - 5, lastPrice - 35);
+  setBar(n - 2, lastPrice - 18, lastPrice - 10, lastPrice + 8, lastPrice - 25);
+  setBar(n - 1, lastPrice - 10, lastPrice, lastPrice + 6, lastPrice - 15);
+  const resNeutralFlow = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      ...base,
+      tf15m: makeBtcDataset('15m', c15mNeutralStruct),
+    },
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resNeutralFlow.evaluation.trend1H.bias, 'BULLISH', resNeutralFlow.evaluation.blockers.join(' | '));
+  assert.equal(resNeutralFlow.evaluation.structure15M.direction, 'NEUTRAL');
+  assert.equal(resNeutralFlow.evaluation.structure15M.agreesWith1H, true);
+  assert.equal(resNeutralFlow.evaluation.mandatoryGates[2].passed, true);
+});
