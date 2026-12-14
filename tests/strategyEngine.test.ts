@@ -85,11 +85,11 @@ function makeTrendCandles(params: {
     let vol = 1_500 + (i % 7) * 200;
 
     if (mode === 'STRUCTURE_15M') {
-      // Deterministic 14-bar HH/HL (or LL/LH) structure cycle + pullback + BOS breakout
-      if (i >= count - 12 && i <= count - 9) {
-        delta = sign * -0.52;
+      // Deterministic 14-bar HH/HL (or LL/LH) structure cycle + pullback + BOS breakout (RSI ~67.4)
+      if (i >= count - 13 && i <= count - 9) {
+        delta = sign * -0.72;
       } else if (i > count - 9) {
-        delta = sign * 0.62;
+        delta = sign * 0.56;
         vol = 3_100;
       } else {
         delta = sign * (i % 14 < 9 ? 0.55 : -0.48);
@@ -1134,8 +1134,8 @@ test('18. Gate 7 ignores minor 15M / swept 1H wicks while still blocking genuine
   assert.equal(resAllowed.evaluation.action, 'BUY', `Minor 15M wick must not block A+ BUY; blockers: ${resAllowed.evaluation.blockers.join(' | ')}`);
   assert.equal(resAllowed.evaluation.mandatoryGates[6].passed, true);
   assert.ok(
-    resAllowed.tradeLevels!.riskPoints >= resAllowed.tradeLevels!.atrValue * 1.64,
-    'SURE stop distance must respect 1.65x ATR noise buffer'
+    resAllowed.tradeLevels!.riskPoints >= resAllowed.tradeLevels!.atrValue * 1.44,
+    'SURE stop distance must respect 1.45x ATR minimum noise buffer'
   );
 
   // Now place an untouched major 1H macro swing ceiling (leftRight=3) just ~$4 above current entry
@@ -1211,7 +1211,7 @@ test('19. Recent 1H shooting-star blow-off high blocks late BUY chase within 1.4
   assert.notEqual(resBlocked.evaluation.action, 'BUY');
   assert.equal(resBlocked.tradeLevels, undefined);
 
-  // When the blow-off peak is far enough overhead (> 1.40R away) and stopDistance > $8, TP scales to 1.60R instead of 1.80R
+  // When the blow-off peak is far enough overhead (> 1.30R away) and stopDistance > $8, SURE TP targets ~1.35R
   const c1HClean = bull.datasets.tf1H.candles.map((c) => ({ ...c }));
   const resWideAllowed = evaluateStrictMultiTimeframeStrategy({
     datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1HClean), tf5m: makeDataset('5m', c5m) },
@@ -1225,7 +1225,7 @@ test('19. Recent 1H shooting-star blow-off high blocks late BUY chase within 1.4
   const rrActual =
     (resWideAllowed.tradeLevels!.takeProfit1 - resWideAllowed.tradeLevels!.referencePrice) /
     resWideAllowed.tradeLevels!.riskPoints;
-  assert.ok(rrActual >= 1.55 && rrActual <= 1.65, `Expected compact ~1.60R TP on wide stop, got ${rrActual.toFixed(2)}R`);
+  assert.ok(rrActual >= 1.30 && rrActual <= 1.45, `Expected compact ~1.35R TP on wide stop, got ${rrActual.toFixed(2)}R`);
 });
 
 test('20. 1H Multi-MA breakdown flips Gate 2 BEARISH despite lagging Supertrend ATR band while SURE rejects oversized chased stops', () => {
@@ -1267,27 +1267,23 @@ test('20. 1H Multi-MA breakdown flips Gate 2 BEARISH despite lagging Supertrend 
   assert.equal(resBearRev.evaluation.trend1H.bias, 'BEARISH', `Expected 1H Multi-MA breakdown to flip BEARISH, got ${resBearRev.evaluation.trend1H.summary}`);
   assert.equal(resBearRev.evaluation.mandatoryGates[1].passed, true);
 
-  // Counter-check: oversized chased stop (> max($12.50, 2.6x ATR5m)) must be rejected in SURE mode
+  // Counter-check: chased entry > 1.75x ATR above 5M EMA21 must be rejected in SURE mode
   const wideStopBull = buildBullishDatasets(3626);
-  const c5mWide = wideStopBull.datasets.tf5m.candles.map((c, idx, arr) => {
-    // Deep sweep low far below current entry (~$16 away while ATR5m is ~$4.5 -> >3.5x ATR and >$12.50)
-    if (idx === arr.length - 4) {
-      return { ...c, low: Number((wideStopBull.quote.mid - 16.5).toFixed(2)) };
-    }
-    if (idx >= arr.length - 12) {
-      return { ...c, high: Number((c.high + 2.0).toFixed(2)), low: Number((c.low - 2.0).toFixed(2)) };
-    }
-    return c;
-  });
+  const atrChased = getLatestAtrSafeForTest(wideStopBull.datasets.tf5m.candles);
   const resTooWide = evaluateStrictMultiTimeframeStrategy({
-    datasets: { ...wideStopBull.datasets, tf5m: makeDataset('5m', c5mWide) },
-    quote: wideStopBull.quote,
+    datasets: wideStopBull.datasets,
+    quote: makeQuote(Number((wideStopBull.quote.mid + atrChased * 2.4).toFixed(2))),
     indicatorConfigs: indicators,
     mode: 'SURE',
     nowMs: NOW_MS,
   });
-  assert.notEqual(resTooWide.evaluation.action, 'BUY', 'SURE must reject chased entry whose stop exceeds volatility corridor');
+  assert.notEqual(resTooWide.evaluation.action, 'BUY', 'SURE must reject chased entry extending >1.75x ATR from 5M EMA21');
 });
+
+function getLatestAtrSafeForTest(candles: Candle[]): number {
+  const vals = atrArray(candles, 14).filter((v): v is number => v != null);
+  return vals[vals.length - 1] ?? 2.5;
+}
 
 test('21. Gate 7 keeps 2-bar-old 1H climax wall active at 1.40R while allowing >=18h aged pivots with >=1.20R room', () => {
   const indicators = createAutoPerfectIndicators();
@@ -1621,10 +1617,10 @@ test('27. SURE Gate 5 requires aligned 1M Supertrend and rejects weak 1M+5M volu
   assert.notEqual(resOpposeSt.evaluation.action, 'BUY');
 });
 
-test('28. SURE Gate 6 protects SL beyond recent 10-bar 5M swing floor and blocks chased entries exceeding maxStopDist', () => {
+test('28. SURE Gate 6 anchors SL in compact [1.45x, 1.50x] ATR corridor without over-widening to deep wicks and blocks chased entries', () => {
   const indicators = createAutoPerfectIndicators();
 
-  // Case A: Unbroken 5M low 7 bars back at -7.5 below spotEntry must pull BUY SL below that floor
+  // Case A: Deep 5M tail bar (-7.5 below spotEntry) stays bounded by 1.5x ATR compact SL cap while protecting >= 1.45x ATR
   const bullProtected = buildBullishDatasets(3780);
   const c5mA = bullProtected.datasets.tf5m.candles.map((c) => ({ ...c }));
   const spikeFloor = Number((bullProtected.quote.mid - 7.5).toFixed(2));
@@ -1643,26 +1639,23 @@ test('28. SURE Gate 6 protects SL beyond recent 10-bar 5M swing floor and blocks
   assert.equal(resProtected.evaluation.action, 'BUY', `Expected BUY, got blockers: ${resProtected.evaluation.blockers.join(' | ')}`);
   assert.ok(resProtected.tradeLevels != null);
   assert.ok(
-    resProtected.tradeLevels!.stopLoss < spikeFloor,
-    `Expected BUY SL (${resProtected.tradeLevels!.stopLoss}) to protect below 10-bar 5M low (${spikeFloor})`
+    resProtected.tradeLevels!.riskPoints >= resProtected.tradeLevels!.atrValue * 1.44 &&
+      resProtected.tradeLevels!.riskPoints <= Math.max(resProtected.tradeLevels!.atrValue * 1.55, 4.5),
+    `Expected compact SURE SL riskPoints near 1.45-1.50x ATR, got ${resProtected.tradeLevels!.riskPoints} vs ATR ${resProtected.tradeLevels!.atrValue}`
   );
 
-  // Case B: Chased BUY far above unbroken recent 10-bar 5M low (-14.5 away) exceeds maxStopDist and must be blocked
+  // Case B: Chased BUY extending far beyond 5M EMA21 (> 1.75x ATR) must be blocked by SURE
   const bullChased = buildBullishDatasets(3780);
-  const c5mB = bullChased.datasets.tf5m.candles.map((c) => ({ ...c }));
-  c5mB[c5mB.length - 7] = {
-    ...c5mB[c5mB.length - 7],
-    low: Number((bullChased.quote.mid - 14.5).toFixed(2)),
-  };
+  const atrChased = resProtected.tradeLevels!.atrValue;
   const resChased = evaluateStrictMultiTimeframeStrategy({
-    datasets: { ...bullChased.datasets, tf5m: makeDataset('5m', c5mB) },
-    quote: bullChased.quote,
+    datasets: bullChased.datasets,
+    quote: makeQuote(Number((bullChased.quote.mid + atrChased * 2.5).toFixed(2))),
     indicatorConfigs: indicators,
     mode: 'SURE',
     nowMs: NOW_MS,
   });
 
-  assert.notEqual(resChased.evaluation.action, 'BUY', 'SURE must reject chased entry whose protected SL exceeds maxStopDist');
+  assert.notEqual(resChased.evaluation.action, 'BUY', 'SURE must reject chased entry extending beyond 1.75x ATR from 5M EMA21');
   assert.equal(resChased.tradeLevels, undefined);
 });
 
@@ -2569,7 +2562,7 @@ test('44. Full 5-MA 1H breakout unlocks Gate 2 at ADX>=17.5 with DMI spread>=4.0
   assert.equal(resGate2.evaluation.trend1H.bias, 'BULLISH');
   assert.equal(resGate2.evaluation.mandatoryGates[1].passed, true);
 
-  // Part B: Spot resistance wall inside [1.55R, 2.8R] gets front-run by ~0.30x ATR(5m) while keeping >= 1:1.50 R:R
+  // Part B: Spot resistance wall inside [1.34R, 1.42R] gets front-run by ~0.30x ATR(5m) while keeping >= 1:1.30 R:R
   const c1HWall = bull.datasets.tf1H.candles.map((c) => ({ ...c }));
   const wallIdx = c1HWall.length - 18;
   const resistanceWall = Number((bull.quote.mid + 18.5).toFixed(2));
@@ -2594,7 +2587,7 @@ test('44. Full 5-MA 1H breakout unlocks Gate 2 at ADX>=17.5 with DMI spread>=4.0
   const actualRr =
     (resTpBuffer.tradeLevels!.takeProfit1 - resTpBuffer.tradeLevels!.referencePrice) /
     resTpBuffer.tradeLevels!.riskPoints;
-  assert.ok(actualRr >= 1.5, `Expected R:R >= 1.50 after front-run buffer, got ${actualRr.toFixed(2)}`);
+  assert.ok(actualRr >= 1.3, `Expected R:R >= 1.30 after front-run buffer, got ${actualRr.toFixed(2)}`);
 });
 
 test('45. SURE approves clean upper-band breakout (%B<=0.985) and $3785 mid-ATR stop while blocking <1.18R macro resistance walls', () => {
@@ -2632,7 +2625,12 @@ test('45. SURE approves clean upper-band breakout (%B<=0.985) and $3785 mid-ATR 
     'BUY',
     `Expected mid-ATR $3785 BUY to pass updated corridor; blockers: ${resMidAtr.evaluation.blockers.join(' | ')}`
   );
-  assert.ok(resMidAtr.tradeLevels && resMidAtr.tradeLevels.riskPoints > 16.0);
+  assert.ok(
+    resMidAtr.tradeLevels &&
+      resMidAtr.tradeLevels.riskPoints >= resMidAtr.tradeLevels.atrValue * 1.44 &&
+      resMidAtr.tradeLevels.riskPoints <= 15.2,
+    `Expected compact mid-ATR SL near 1.5x ATR, got ${resMidAtr.tradeLevels?.riskPoints}`
+  );
 
   // Case B: Aged >=18h 1H resistance sitting at 1.15R (< 1.18R clearance) blocks BUY chase into ceiling
   const bullWall = buildBullishDatasets(3780);
@@ -2746,5 +2744,109 @@ test('46. SURE unlocks Gate 2 on strong DI>=10 + EMA/Supertrend breakout despite
   assert.notEqual(resNegMacd.evaluation.action, 'BUY');
   assert.equal(resNegMacd.evaluation.mandatoryGates[5].passed, false);
 });
+
+test('47. XAU SURE unlocks 15M-led intraday entry with 1H EMA9 alignment, overrides stale opposing 1H, and pauses weekday Asian thin-liquidity hours', () => {
+  const indicators = createAutoPerfectIndicators();
+  const bull = buildBullishDatasets(3780);
+
+  // 1. 15M-led intraday entry: 1H stays NEUTRAL (EMA50/SMA50 still above after prior drop) with ADX >= 15 & price1H > EMA9_1H,
+  //    while 15M prints aligned trend + ADX >= 19.
+  const c1HLead = bull.datasets.tf1H.candles.map((c, idx, arr) => {
+    const t = c.time;
+    const basePx = 3780;
+    let close = basePx;
+    if (idx < arr.length - 36) {
+      close = basePx + 42;
+    } else if (idx < arr.length - 10) {
+      close = basePx - 8 + (idx % 2 === 0 ? 1.4 : -1.4);
+    } else {
+      close = basePx - 6 + (idx - (arr.length - 10)) * 0.65;
+    }
+    const open = Number((close - 0.35).toFixed(2));
+    return {
+      time: t,
+      open,
+      high: Number((Math.max(open, close) + 1.1).toFixed(2)),
+      low: Number((Math.min(open, close) - 1.1).toFixed(2)),
+      close: Number(close.toFixed(2)),
+      volume: 2_200,
+    };
+  });
+  const res15mLed = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1HLead) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(res15mLed.evaluation.trend1H.bias, 'NEUTRAL');
+  assert.equal(res15mLed.evaluation.overallDirection, 'BULLISH');
+  assert.equal(res15mLed.evaluation.action, 'BUY', res15mLed.evaluation.blockers.join(' | '));
+  assert.ok(res15mLed.tradeLevels != null);
+  const rrLead =
+    (res15mLed.tradeLevels.takeProfit1 - res15mLed.tradeLevels.referencePrice) / res15mLed.tradeLevels.riskPoints;
+  assert.ok(rrLead >= 1.3, `Expected R:R >= 1.30 on 15M-led entry, got ${rrLead.toFixed(2)}`);
+
+  // 2. Weekday Asian thin-liquidity window (03:30 UTC Wednesday) pauses SURE entry cleanly
+  const asiaSec = Math.floor(Date.UTC(2025, 9, 15, 3, 30, 0) / 1000);
+  const asiaMs = asiaSec * 1000;
+  const makeAsiaAt = (tfSec: number, start: number, step: number, mode: 'TREND' | 'STRUCTURE_15M' | 'SETUP_5M' | 'CONFIRM_1M') =>
+    makeTrendCandles({ count: 220, tfSeconds: tfSec, startPrice: start, step, endSec: asiaSec - tfSec, mode, bullish: true });
+  const c1mAsia = makeAsiaAt(60, 3768, 0.05, 'CONFIRM_1M');
+  const asiaQuote: MarketQuote = {
+    symbol: 'XAU/USD',
+    bid: Number((c1mAsia[c1mAsia.length - 1].close - 0.15).toFixed(3)),
+    ask: Number((c1mAsia[c1mAsia.length - 1].close + 0.45).toFixed(3)),
+    mid: Number((c1mAsia[c1mAsia.length - 1].close + 0.15).toFixed(3)),
+    spread: 0.6,
+    timestamp: asiaMs - 1_500,
+    freshness: 'LIVE',
+    source: 'Swissquote Spot XAU/USD BBO',
+  };
+  const resAsiaBlocked = evaluateStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeDataset('1H', makeAsiaAt(3600, 3688, 0.42, 'TREND')),
+      tf15m: makeDataset('15m', makeAsiaAt(900, 3734, 0.24, 'STRUCTURE_15M')),
+      tf5m: makeDataset('5m', makeAsiaAt(300, 3752, 0.12, 'SETUP_5M')),
+      tf1m: makeDataset('1m', c1mAsia),
+    },
+    quote: asiaQuote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: asiaMs,
+  });
+  assert.notEqual(resAsiaBlocked.evaluation.action, 'BUY');
+  assert.equal(resAsiaBlocked.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resAsiaBlocked.evaluation.mandatoryGates[6].detail.includes('Asian session pause'),
+    `Expected Asian session pause detail, got ${resAsiaBlocked.evaluation.mandatoryGates[6].detail}`
+  );
+
+  // 3. Stale opposing 1H BEARISH bias is paused (NEUTRAL) when counter 15M prints ADX >= 20 + aligned structure above 1H EMA9
+  const c1HStaleBear = bull.datasets.tf1H.candles.map((c, idx, arr) => {
+    const t = c.time;
+    const basePx = 3780;
+    const close = idx < arr.length - 12 ? basePx + 35 - idx * 0.1 : basePx - 16 - (idx - (arr.length - 12)) * 1.1;
+    const open = Number((close + 0.6).toFixed(2));
+    return {
+      time: t,
+      open,
+      high: Number((open + 1.0).toFixed(2)),
+      low: Number((close - 1.0).toFixed(2)),
+      close: Number(close.toFixed(2)),
+      volume: 2_200,
+    };
+  });
+  const resStaleOverride = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1HStaleBear) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(resStaleOverride.evaluation.trend1H.bias, 'NEUTRAL');
+});
+
+
 
 

@@ -35,7 +35,7 @@ import { sendSureOutcomeWebPush, sendSureSignalWebPush } from './webPushStore.ts
 
 export const SURE_SCAN_INTERVAL_MS = 60_000;
 const SCAN_SECOND_OFFSET_MS = 3_000; // Scan 3s past each UTC minute close
-const POST_TP_COOLDOWN_MS = 5 * 60_000; // Wait 5m after TP hit before re-entering same direction
+const POST_TP_COOLDOWN_MS = 2 * 60_000; // Wait 2m after TP hit before re-entering same direction
 const POST_SL_SAME_DIR_COOLDOWN_MS = 30 * 60_000; // Wait 30m (6x 5m candles) after SL hit before same-direction re-entry
 const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000; // Wait 15m after any SL hit for whipsaw volatility to settle
 const CONSECUTIVE_SL_COOLDOWN_MS = 60 * 60_000; // Pause 60m after 2 consecutive SL hits to avoid choppy whipsaw
@@ -638,7 +638,7 @@ export async function runSureSignalScan(options?: {
       if (
         (evaluation.action === 'BUY' || evaluation.action === 'SELL') &&
         tradeLevels &&
-        evaluation.totalScore >= 82
+        evaluation.totalScore >= 78
       ) {
         const recentDecided = existingHistory.filter(
           (h) => h.status === 'TP_HIT' || h.status === 'SL_HIT'
@@ -721,7 +721,7 @@ export async function runSureSignalScan(options?: {
         ? `SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live XAU/USD Spot until TP HIT or SL HIT.`
         : cooldownBlockedReason
         ? cooldownBlockedReason
-        : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 82/100 SURE minimum)`}`;
+        : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 78/100 SURE minimum)`}`;
 
       const weekendClosedNow = isGoldMarketWeekendClosed(scanStartedMs) && quote.freshness !== 'LIVE';
       if (marketState === 'UNAVAILABLE' && !activeAfter && !weekendClosedNow) {

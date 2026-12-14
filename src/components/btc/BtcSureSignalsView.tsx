@@ -334,7 +334,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
               </h1>
             </div>
             <p className="text-xs text-zinc-400 max-w-xl leading-relaxed">
-              Strictly automatic 24/7 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 82/100 score + mandatory gates). Automatically pauses around USD high-impact news and resumes when market conditions stabilize.
+              Strictly automatic 24/7 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 79/100 score + mandatory gates). Automatically pauses around USD high-impact news and resumes when market conditions stabilize.
             </p>
           </div>
 
@@ -934,7 +934,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
 
         {formattedHistoryItems.length === 0 ? (
           <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-6 text-center text-xs text-zinc-400">
-            No BTC/USD SURE signals recorded yet. Confirmed high-quality setups (≥ 82/100) and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically 24/7.
+            No BTC/USD SURE signals recorded yet. Confirmed high-quality setups (≥ 79/100) and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically 24/7.
           </div>
         ) : (
           <div className="space-y-2">

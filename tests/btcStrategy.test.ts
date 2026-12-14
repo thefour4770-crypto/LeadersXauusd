@@ -1168,11 +1168,10 @@ test('BTC SURE blocks 15M Bollinger extreme (%B < 0.08 SELL) while allowing mode
   assert.equal(resModWick.evaluation.action, 'BUY', resModWick.evaluation.blockers.join(' | '));
 });
 
-test('BTC SURE enforces >=0.62% SL floor, discovers support up to 0.85% on low 5M ATR, and blocks dead <0.45x 5M volume', () => {
+test('BTC SURE enforces >=0.32% SL floor, discovers support up to 0.85% on low 5M ATR, and blocks dead <0.45x 5M volume', () => {
   const indicators = createAutoPerfectIndicators();
 
-  // 1. Aligned BTC 5M dataset (5M ATR ~0.10%, where old 0.38% floor / 3.4*ATR would allow ~$320 SL)
-  //    must now enforce >= 0.62% SL distance floor so quiet sweeps don't stop out valid entries.
+  // 1. Aligned BTC 5M dataset (5M ATR ~0.10%) enforces >= 0.32% SL distance floor so quiet sweeps don't stop out valid entries.
   const base = makeAlignedBtcDatasets(true);
   const spot = base.spotMid;
   const resSlFloor = evaluateBtcStrictMultiTimeframeStrategy({
@@ -1189,8 +1188,8 @@ test('BTC SURE enforces >=0.62% SL floor, discovers support up to 0.85% on low 5
     `Expected low 5M ATR (<0.2% of spot), got ${resSlFloor.evaluation.setup5M.atrValue}`
   );
   assert.ok(
-    resSlFloor.tradeLevels.riskPoints >= Number((spot * 0.0062).toFixed(2)) - 0.05,
-    `Expected riskPoints >= 0.62% (${(spot * 0.0062).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
+    resSlFloor.tradeLevels.riskPoints >= Number((spot * 0.0032).toFixed(2)) - 0.05,
+    `Expected riskPoints >= 0.32% (${(spot * 0.0032).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
   );
 
   // 2. Dead 5M volume (< 0.45x 20-bar average) blocks SURE entry when 1M bar has modest <1.1x volume,
@@ -1321,8 +1320,8 @@ test('BTC SURE supports 15M-led intraday entries when 1H EMA9/21 aligns, blocks 
   assert.equal(res15mLed.evaluation.action, 'BUY', res15mLed.evaluation.blockers.join(' | '));
   assert.ok(res15mLed.tradeLevels != null);
   assert.ok(
-    res15mLed.tradeLevels.riskPoints >= Number((spotLead * 0.0045).toFixed(2)) - 0.05,
-    `Expected >= 0.45% SL, got ${res15mLed.tradeLevels.riskPoints}`
+    res15mLed.tradeLevels.riskPoints >= Number((spotLead * 0.0028).toFixed(2)) - 0.05,
+    `Expected >= 0.28% SL, got ${res15mLed.tradeLevels.riskPoints}`
   );
   const rr15m =
     (res15mLed.tradeLevels.takeProfit1 - res15mLed.tradeLevels.referencePrice) /
@@ -1413,3 +1412,70 @@ test('BTC SURE supports 15M-led intraday entries when 1H EMA9/21 aligns, blocks 
   assert.equal(resNeutralFlow.evaluation.structure15M.agreesWith1H, true);
   assert.equal(resNeutralFlow.evaluation.mandatoryGates[2].passed, true);
 });
+
+test('BTC SURE enforces 2.2x ATR 1H climax protection and allows >=0.65x 5M volume continuation setups', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+
+  // 1. Clean 5M continuation with >= 0.65x average 5M volume (and >= 0.55x 1M volume) passes Gate 5 & Gate 6
+  const c5mModestVol = base.tf5m.candles.map((c, idx, arr) =>
+    idx === arr.length - 1 ? { ...c, volume: 68 } : { ...c, volume: 100 }
+  );
+  const c1mModestVol = base.tf1m.candles.map((c, idx, arr) =>
+    idx === arr.length - 1 ? { ...c, volume: 58 } : { ...c, volume: 100 }
+  );
+  const resCont = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      ...base,
+      tf5m: makeBtcDataset('5m', c5mModestVol),
+      tf1m: makeBtcDataset('1m', c1mModestVol),
+    },
+    quote: makeBtcQuote(base.spotMid),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resCont.evaluation.action, 'BUY', resCont.evaluation.blockers.join(' | '));
+  assert.equal(resCont.evaluation.mandatoryGates[4].passed, true);
+  assert.equal(resCont.evaluation.mandatoryGates[5].passed, true);
+
+  // 2. 1H climax stretch (> 2.2x ATR from 1H EMA21) blocks SURE chase while feed stays synchronized
+  const c1HClimax = base.tf1H.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 4) {
+      const p = Number((base.spotMid - 460 + (idx % 2 === 0 ? 12 : -12)).toFixed(2));
+      return { ...c, open: p - 8, close: p, high: p + 18, low: p - 18 };
+    }
+    const step = (idx - (arr.length - 5)) * 115;
+    const close = Number((base.spotMid - 460 + step).toFixed(2));
+    return { ...c, open: Number((close - 95).toFixed(2)), high: Number((close + 15).toFixed(2)), low: Number((close - 105).toFixed(2)), close };
+  });
+  const climaxSpot = c1HClimax[c1HClimax.length - 1].close;
+  const shiftToClimax = (arr: Candle[]) => {
+    const d = climaxSpot - arr[arr.length - 1].close;
+    return arr.map((c) => ({
+      ...c,
+      open: Number((c.open + d).toFixed(2)),
+      high: Number((c.high + d).toFixed(2)),
+      low: Number((c.low + d).toFixed(2)),
+      close: Number((c.close + d).toFixed(2)),
+    }));
+  };
+  const resClimax = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeBtcDataset('1H', c1HClimax),
+      tf15m: makeBtcDataset('15m', shiftToClimax(base.tf15m.candles)),
+      tf5m: makeBtcDataset('5m', shiftToClimax(base.tf5m.candles)),
+      tf1m: makeBtcDataset('1m', shiftToClimax(base.tf1m.candles)),
+    },
+    quote: makeBtcQuote(climaxSpot),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resClimax.evaluation.action, 'BUY');
+  assert.ok(resClimax.evaluation.mandatoryGates.length >= 6, resClimax.evaluation.blockers.join(' | '));
+  assert.equal(resClimax.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resClimax.evaluation.mandatoryGates[5].detail.includes('climax exhaustion'));
+});
+
+

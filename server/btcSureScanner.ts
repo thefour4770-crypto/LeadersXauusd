@@ -38,7 +38,7 @@ import { sendBtcSureOutcomeWebPush, sendBtcSureSignalWebPush } from './btcWebPus
 
 export const BTC_SURE_SCAN_INTERVAL_MS = 60_000;
 const SCAN_SECOND_OFFSET_MS = 3_000;
-const POST_TP_COOLDOWN_MS = 5 * 60_000;
+const POST_TP_COOLDOWN_MS = 2 * 60_000;
 const POST_SL_SAME_DIR_COOLDOWN_MS = 30 * 60_000;
 const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000;
 const CONSECUTIVE_SL_COOLDOWN_MS = 60 * 60_000;
@@ -626,7 +626,7 @@ export async function runBtcSureSignalScan(_options?: {
       if (
         (evaluation.action === 'BUY' || evaluation.action === 'SELL') &&
         tradeLevels &&
-        evaluation.totalScore >= 82
+        evaluation.totalScore >= 79
       ) {
         const recentDecided = existingHistory.filter(
           (h) => h.status === 'TP_HIT' || h.status === 'SL_HIT'
@@ -709,7 +709,7 @@ export async function runBtcSureSignalScan(_options?: {
         ? `BTC/USD SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live Spot until TP HIT or SL HIT.`
         : cooldownBlockedReason
         ? cooldownBlockedReason
-        : `SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 82/100 SURE minimum)`}`;
+        : `SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 79/100 SURE minimum)`}`;
 
       if (marketState === 'UNAVAILABLE' && !activeAfter) {
         scheduleFastRecoveryScan(20_000);
