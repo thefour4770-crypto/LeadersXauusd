@@ -601,7 +601,7 @@ function renderBtcSureSignalToCanvas(
 
     ctx.font = '500 14px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
-    ctx.fillText('24/7 Strict Multi-Timeframe Auto-Scanner Verified Setup', PADDING_X + 24, y + 50);
+    ctx.fillText('London & NY Sessions · Strict Multi-Timeframe SURE Setup', PADDING_X + 24, y + 50);
 
     ctx.font = '400 12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = PALETTE.textMuted;

@@ -27,7 +27,7 @@ import {
   triggerJpgDownload,
   type RenderedJpgReport,
 } from '../utils/exportReportJpg.ts';
-import { isGoldMarketWeekendClosed } from '../utils/marketHours.ts';
+import { isGoldMarketWeekendClosed, isSureSessionPauseReason } from '../utils/marketHours.ts';
 import {
   enableAndTestPhoneAlerts,
   getNotificationPermissionState,
@@ -250,6 +250,12 @@ export const SureSignalsView = memo(function SureSignalsView({
     sureStatus?.monitoringMode !== 'REALTIME_SPOT_BBO' &&
     (isGoldMarketWeekendClosed() ||
       Boolean(sureStatus?.reason?.toLowerCase().includes('market closed')));
+  const isSessionPaused =
+    !isNewsPaused &&
+    !isFeedUnavailable &&
+    !isMarketClosed &&
+    !sureStatus?.tradeLocked &&
+    isSureSessionPauseReason(sureStatus?.reason);
 
   const formattedLastScanTime = useMemo(() => {
     if (!sureStatus?.lastScannedAt) return null;
@@ -339,7 +345,7 @@ export const SureSignalsView = memo(function SureSignalsView({
               </h1>
             </div>
             <p className="text-xs text-zinc-400 max-w-xl leading-relaxed">
-              Strictly automatic 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 78/100 score + mandatory gates). Automatically pauses around USD high-impact news and resumes when market conditions stabilize.
+              Strictly automatic 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 78/100 score + mandatory gates). Fresh SURE entries run strictly during <span className="font-mono text-zinc-300">London & New York sessions (07:00–20:00 UTC / 12:30 PM – 01:30 AM IST)</span>, while open trades stay monitored 24/7 until SL or TP hits and pause around USD high-impact news.
             </p>
           </div>
 
@@ -348,8 +354,10 @@ export const SureSignalsView = memo(function SureSignalsView({
               className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-mono font-semibold inline-flex items-center gap-2 whitespace-nowrap ${
                 isNewsPaused
                   ? 'border-red-500/60 bg-red-600/15 text-red-300 shadow-[0_0_20px_-6px_rgba(239,68,68,0.55)]'
-                  : isFeedUnavailable
+                  : isFeedUnavailable || isMarketClosed
                   ? 'border-red-500/45 bg-red-500/10 text-red-300'
+                  : isSessionPaused
+                  ? 'border-amber-500/45 bg-amber-500/10 text-amber-300'
                   : sureStatus?.tradeLocked
                   ? 'border-[#D4AF37]/45 bg-[#D4AF37]/10 text-[#F5D061]'
                   : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
@@ -357,7 +365,7 @@ export const SureSignalsView = memo(function SureSignalsView({
             >
               <Activity
                 className={`w-3.5 h-3.5 ${
-                  sureStatus?.tradeLocked || isFeedUnavailable || isNewsPaused
+                  sureStatus?.tradeLocked || isFeedUnavailable || isMarketClosed || isSessionPaused || isNewsPaused
                     ? ''
                     : 'animate-pulse text-emerald-400'
                 }`}
@@ -371,6 +379,8 @@ export const SureSignalsView = memo(function SureSignalsView({
                   ? 'MARKET CLOSED'
                   : isFeedUnavailable
                   ? 'DATA UNAVAILABLE'
+                  : isSessionPaused
+                  ? 'SESSION PAUSED'
                   : sureStatus?.tradeLocked
                   ? 'TRADE ACTIVE · SCAN PAUSED'
                   : 'AUTO SCANNER ACTIVE'}
@@ -757,16 +767,23 @@ export const SureSignalsView = memo(function SureSignalsView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 ${
-                isMarketClosed || isFeedUnavailable ? 'text-red-400' : 'text-[#F5D061]'
+                isMarketClosed || isFeedUnavailable
+                  ? 'text-red-400'
+                  : isSessionPaused
+                  ? 'text-amber-300'
+                  : 'text-[#F5D061]'
               }`}
             >
               {(isFeedUnavailable || isMarketClosed) && (
                 <AlertTriangle className="w-4 h-4 text-red-400" />
               )}
+              {isSessionPaused && <Clock className="w-4 h-4 text-amber-300" />}
               {isMarketClosed
                 ? 'MARKET CLOSED'
                 : isFeedUnavailable
                 ? 'DATA UNAVAILABLE'
+                : isSessionPaused
+                ? 'SESSION PAUSED · LONDON & NY ONLY'
                 : 'SCANNING FOR HIGH-QUALITY SETUP'}
             </span>
             {!isMarketClosed && !isFeedUnavailable && (

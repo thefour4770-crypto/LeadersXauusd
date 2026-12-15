@@ -1478,4 +1478,46 @@ test('BTC SURE enforces 2.2x ATR 1H climax protection and allows >=0.65x 5M volu
   assert.ok(resClimax.evaluation.mandatoryGates[5].detail.includes('climax exhaustion'));
 });
 
+test('BTC SURE enforces London & NY active sessions (07:00-20:00 UTC) and blocks bare 5M Supertrend-only entries without sweep/retest/EMA continuation', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. Sleep-hour off-session timestamp (21:30 UTC Saturday = 03:00 AM IST) blocks fresh BTC SURE entry cleanly
+  const sleepSec = Math.floor(Date.UTC(2025, 9, 11, 21, 30, 0) / 1000);
+  const sleepMs = sleepSec * 1000;
+  const makeSleepCandles = (tfSeconds: number, startPrice: number, step: number, mode: 'TREND' | 'STRUCTURE_15M' | 'SETUP_5M' | 'CONFIRM_1M') =>
+    makeBtcCandles({ count: 220, tfSeconds, startPrice, step, endSec: sleepSec - tfSeconds, mode, bullish: true });
+  const c1mSleep = makeSleepCandles(60, 89_880, 3.0, 'CONFIRM_1M');
+  const sleepSpot = c1mSleep[c1mSleep.length - 1].close + 4;
+  const resSleep = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeBtcDataset('1H', makeSleepCandles(3600, 87_200, 20, 'TREND')),
+      tf15m: makeBtcDataset('15m', makeSleepCandles(900, 88_600, 12, 'STRUCTURE_15M')),
+      tf5m: makeBtcDataset('5m', makeSleepCandles(300, 89_200, 6.5, 'SETUP_5M')),
+      tf1m: makeBtcDataset('1m', c1mSleep),
+    },
+    quote: makeBtcQuote(sleepSpot, sleepMs),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: sleepMs,
+  });
+  assert.notEqual(resSleep.evaluation.action, 'BUY');
+  assert.equal(resSleep.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resSleep.evaluation.mandatoryGates[6].detail.includes('London & New York'),
+    `Expected London & New York pause detail, got ${resSleep.evaluation.mandatoryGates[6].detail}`
+  );
+
+  // 2. London & NY active session (14:00 UTC) still passes Gate 7 on clean aligned datasets
+  const activeRes = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: makeAlignedBtcDatasets(true),
+    quote: makeBtcQuote(makeAlignedBtcDatasets(true).spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(activeRes.evaluation.mandatoryGates[6].passed, true);
+  assert.equal(activeRes.evaluation.action, 'BUY');
+});
+
+
 

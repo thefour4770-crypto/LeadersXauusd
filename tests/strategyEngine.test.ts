@@ -1617,10 +1617,10 @@ test('27. SURE Gate 5 requires aligned 1M Supertrend and rejects weak 1M+5M volu
   assert.notEqual(resOpposeSt.evaluation.action, 'BUY');
 });
 
-test('28. SURE Gate 6 anchors SL in compact [1.45x, 1.50x] ATR corridor without over-widening to deep wicks and blocks chased entries', () => {
+test('28. SURE Gate 6 anchors SL within [1.45x, 2.20x] ATR structural corridor without over-widening to extreme macro floors and blocks chased entries', () => {
   const indicators = createAutoPerfectIndicators();
 
-  // Case A: Deep 5M tail bar (-7.5 below spotEntry) stays bounded by 1.5x ATR compact SL cap while protecting >= 1.45x ATR
+  // Case A: Deep 5M tail bar (-7.5 below spotEntry) respects structural support up to 2.2x ATR without slicing inside the sweep
   const bullProtected = buildBullishDatasets(3780);
   const c5mA = bullProtected.datasets.tf5m.candles.map((c) => ({ ...c }));
   const spikeFloor = Number((bullProtected.quote.mid - 7.5).toFixed(2));
@@ -1640,8 +1640,8 @@ test('28. SURE Gate 6 anchors SL in compact [1.45x, 1.50x] ATR corridor without 
   assert.ok(resProtected.tradeLevels != null);
   assert.ok(
     resProtected.tradeLevels!.riskPoints >= resProtected.tradeLevels!.atrValue * 1.44 &&
-      resProtected.tradeLevels!.riskPoints <= Math.max(resProtected.tradeLevels!.atrValue * 1.55, 4.5),
-    `Expected compact SURE SL riskPoints near 1.45-1.50x ATR, got ${resProtected.tradeLevels!.riskPoints} vs ATR ${resProtected.tradeLevels!.atrValue}`
+      resProtected.tradeLevels!.riskPoints <= Math.max(resProtected.tradeLevels!.atrValue * 2.25, 6.5),
+    `Expected SURE SL riskPoints within 1.45-2.20x ATR structural corridor, got ${resProtected.tradeLevels!.riskPoints} vs ATR ${resProtected.tradeLevels!.atrValue}`
   );
 
   // Case B: Chased BUY extending far beyond 5M EMA21 (> 1.75x ATR) must be blocked by SURE
@@ -2341,14 +2341,16 @@ test('41. SURE Gate 7 avoids deadlock at $3690 Gold normal session ATR (~$9.30) 
   const n5 = bull.datasets.tf5m.candles.length;
   const c5mNormalVol = bull.datasets.tf5m.candles.map((c, idx) => {
     const open = idx === n5 - 19 ? Number((c.close - 11.2).toFixed(2)) : c.open;
-    const baseLow =
+    const high = Number(Math.max(c.high, open, c.close).toFixed(2));
+    const rawLow =
       idx === n5 - 19
         ? Number((open - 0.35).toFixed(2))
         : idx === n5 - 6
         ? Number((anchor - 10.6).toFixed(2))
-        : c.low;
-    const low = Number(Math.min(baseLow, open, c.close).toFixed(2));
-    const high = Number(Math.max(c.high, open, c.close, low + 9.6).toFixed(2));
+        : idx >= n5 - 15
+        ? Number(Math.max(anchor - 9.8, high - 9.6).toFixed(2))
+        : Number((high - 9.6).toFixed(2));
+    const low = Number(Math.min(rawLow, open, c.close).toFixed(2));
     return {
       ...c,
       open,
@@ -2372,7 +2374,11 @@ test('41. SURE Gate 7 avoids deadlock at $3690 Gold normal session ATR (~$9.30) 
     resNormalVol.tradeLevels && resNormalVol.tradeLevels.atrValue >= 9.0,
     `Expected atrValue >= 9.0, got ${resNormalVol.tradeLevels?.atrValue}`
   );
-  assert.ok(resNormalVol.tradeLevels && resNormalVol.tradeLevels.riskPoints <= 14.8);
+  assert.ok(
+    resNormalVol.tradeLevels &&
+      resNormalVol.tradeLevels.riskPoints <= Math.min(24.0, Number((resNormalVol.tradeLevels.atrValue * 2.25).toFixed(2))),
+    `Expected riskPoints within 2.2x ATR structural corridor, got ${resNormalVol.tradeLevels?.riskPoints}`
+  );
   assert.ok(resNormalVol.tradeLevels && resNormalVol.tradeLevels.riskPoints >= 13.0);
 
   // Extreme 5M chop at ~$3690: ATR(5m) > $10.15 ceiling must remain blocked in SURE mode
@@ -2598,13 +2604,13 @@ test('45. SURE approves clean upper-band breakout (%B<=0.985) and $3785 mid-ATR 
   const anchor = bull.quote.mid;
   const n5 = bull.datasets.tf5m.candles.length;
   const c5mMidAtr = bull.datasets.tf5m.candles.map((c, idx) => {
-    const mid = (c.high + c.low) / 2;
+    const high = Number(Math.max(c.high, c.open, c.close).toFixed(2));
     const expanded =
       idx >= n5 - 24
         ? {
             ...c,
-            high: Number(Math.max(c.high, mid + 3.2).toFixed(2)),
-            low: Number(Math.min(c.low, mid - 3.2).toFixed(2)),
+            high,
+            low: Number(Math.min(c.low, high - 6.4).toFixed(2)),
           }
         : c;
     if (idx === n5 - 6) {
@@ -2846,6 +2852,83 @@ test('47. XAU SURE unlocks 15M-led intraday entry with 1H EMA9 alignment, overri
   });
   assert.equal(resStaleOverride.evaluation.trend1H.bias, 'NEUTRAL');
 });
+
+test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) and blocks nearby 5M resistance (<0.55R)', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. Late-night sleep hours (21:00 UTC Mon-Thu = 02:30 AM IST) pause fresh XAU SURE entries cleanly
+  const sleepSec = Math.floor(Date.UTC(2025, 9, 15, 21, 0, 0) / 1000);
+  const sleepMs = sleepSec * 1000;
+  const makeSleepAt = (tfSec: number, start: number, step: number, mode: 'TREND' | 'STRUCTURE_15M' | 'SETUP_5M' | 'CONFIRM_1M') =>
+    makeTrendCandles({ count: 220, tfSeconds: tfSec, startPrice: start, step, endSec: sleepSec - tfSec, mode, bullish: true });
+  const c1mSleep = makeSleepAt(60, 3768, 0.05, 'CONFIRM_1M');
+  const sleepQuote: MarketQuote = {
+    symbol: 'XAU/USD',
+    bid: Number((c1mSleep[c1mSleep.length - 1].close - 0.15).toFixed(3)),
+    ask: Number((c1mSleep[c1mSleep.length - 1].close + 0.45).toFixed(3)),
+    mid: Number((c1mSleep[c1mSleep.length - 1].close + 0.15).toFixed(3)),
+    spread: 0.6,
+    timestamp: sleepMs - 1_500,
+    freshness: 'LIVE',
+    source: 'Swissquote Spot XAU/USD BBO',
+  };
+  const resSleepBlocked = evaluateStrictMultiTimeframeStrategy({
+    datasets: {
+      tf1H: makeDataset('1H', makeSleepAt(3600, 3688, 0.42, 'TREND')),
+      tf15m: makeDataset('15m', makeSleepAt(900, 3734, 0.24, 'STRUCTURE_15M')),
+      tf5m: makeDataset('5m', makeSleepAt(300, 3752, 0.12, 'SETUP_5M')),
+      tf1m: makeDataset('1m', c1mSleep),
+    },
+    quote: sleepQuote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: sleepMs,
+  });
+  assert.notEqual(resSleepBlocked.evaluation.action, 'BUY');
+  assert.equal(resSleepBlocked.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resSleepBlocked.evaluation.mandatoryGates[6].detail.includes('London & New York'),
+    `Expected London & New York session pause detail, got ${resSleepBlocked.evaluation.mandatoryGates[6].detail}`
+  );
+
+  // 2. Nearby 5M swing resistance sitting < 0.55R above entry blocks BUY chase into immediate ceiling
+  const bullResWall = buildBullishDatasets(3780);
+  const last5mClose = bullResWall.datasets.tf5m.candles[bullResWall.datasets.tf5m.candles.length - 1].close;
+  const c1mDelta = last5mClose - bullResWall.datasets.tf1m.candles[bullResWall.datasets.tf1m.candles.length - 1].close;
+  const c1mAligned = bullResWall.datasets.tf1m.candles.map((c) => ({
+    ...c,
+    open: Number((c.open + c1mDelta).toFixed(2)),
+    high: Number((c.high + c1mDelta).toFixed(2)),
+    low: Number((c.low + c1mDelta).toFixed(2)),
+    close: Number((c.close + c1mDelta).toFixed(2)),
+  }));
+  const wallQuote = makeQuote(Number((last5mClose + 0.15).toFixed(2)));
+  const c5mWall = bullResWall.datasets.tf5m.candles.map((c) => ({ ...c }));
+  const wallPivotIdx = c5mWall.length - 30;
+  const nearCeil = Number((wallQuote.mid + 1.8).toFixed(2));
+  c5mWall[wallPivotIdx] = {
+    ...c5mWall[wallPivotIdx],
+    high: nearCeil,
+  };
+  const resBlocked5mWall = evaluateStrictMultiTimeframeStrategy({
+    datasets: {
+      ...bullResWall.datasets,
+      tf5m: makeDataset('5m', c5mWall),
+      tf1m: makeDataset('1m', c1mAligned),
+    },
+    quote: wallQuote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(resBlocked5mWall.evaluation.action, 'BUY');
+  assert.equal(resBlocked5mWall.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resBlocked5mWall.evaluation.mandatoryGates[6].detail.includes('Nearby 5M resistance'),
+    `Expected nearby 5M resistance block, got ${resBlocked5mWall.evaluation.mandatoryGates[6].detail}`
+  );
+});
+
 
 
 

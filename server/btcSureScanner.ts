@@ -27,6 +27,7 @@ import {
   evaluateBtcCandleOutcome,
   evaluateBtcStrictMultiTimeframeStrategy,
   evaluateBtcTickOutcome,
+  getBtcSureSessionBlockReason,
 } from './btcStrategyEngine.ts';
 import {
   computeBtcSureHistoryStats,
@@ -102,7 +103,7 @@ let latestStatus: SureSignalScanStatus = {
   latestScore: 0,
   latestSetupScore: 0,
   latestAdx: null,
-  reason: 'SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP',
+  reason: 'SCANNING LONDON & NY SESSIONS (07:00–20:00 UTC) FOR HIGH-QUALITY BTC/USD SETUP',
   checks: [],
   activeSignal: null,
   history: [],
@@ -441,7 +442,7 @@ export async function getBtcSureSignalStatus(): Promise<SureSignalScanStatus> {
         ? `NEWS DATA UNVERIFIED — ${newsProtection.subtext}`
         : `HIGH IMPACT NEWS — TRADING PAUSED. Because High Impact News Coming (${newsProtection?.activeEvent?.title ?? 'USD Red Event'}).`
       : !active && latestStatus.reason.startsWith('HIGH IMPACT NEWS')
-      ? 'High-impact news window cleared — resuming live 24/7 BTC/USD SURE scanner.'
+      ? 'High-impact news window cleared — resuming BTC/USD SURE scanner (London & NY 07:00–20:00 UTC).'
       : latestStatus.reason,
     history,
     stats: computeBtcSureHistoryStats(history),
@@ -462,7 +463,7 @@ export async function handleBtcSureSignalDeleted(deletedId: string): Promise<Sur
   if (wasActive && !status.tradeLocked) {
     latestStatus = {
       ...latestStatus,
-      reason: 'Active BTC/USD SURE trade cleared. SCANNING 24/7 FOR HIGH-QUALITY SETUP',
+      reason: 'Active BTC/USD SURE trade cleared. SCANNING LONDON & NY SESSIONS FOR HIGH-QUALITY SETUP',
     };
     broadcast('sure_status');
     const timer = setTimeout(() => {
@@ -700,6 +701,7 @@ export async function runBtcSureSignalScan(_options?: {
           : 'SURE_SELL'
         : 'NO_SURE_SIGNAL';
 
+      const sessionPauseReason = getBtcSureSessionBlockReason(scanStartedMs);
       const firstBlocker = evaluation.blockers[0] ?? 'BTC/USD market data integrity check failed.';
       const reason = !evaluation.feedIntegrity.valid
         ? firstBlocker.startsWith('DATA UNAVAILABLE')
@@ -709,7 +711,9 @@ export async function runBtcSureSignalScan(_options?: {
         ? `BTC/USD SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live Spot until TP HIT or SL HIT.`
         : cooldownBlockedReason
         ? cooldownBlockedReason
-        : `SCANNING 24/7 BTC/USD FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 79/100 SURE minimum)`}`;
+        : sessionPauseReason
+        ? `SESSION PAUSED — ${sessionPauseReason}`
+        : `SCANNING LONDON & NY SESSIONS FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 79/100 SURE minimum)`}`;
 
       if (marketState === 'UNAVAILABLE' && !activeAfter) {
         scheduleFastRecoveryScan(20_000);

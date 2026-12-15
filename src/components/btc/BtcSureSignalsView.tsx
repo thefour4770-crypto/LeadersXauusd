@@ -39,6 +39,7 @@ import {
   type NotificationPermissionState,
 } from '../../utils/btcPhoneNotifications.ts';
 import { safeFixed, safeLocaleDateTime, safeLocaleTime, safeNumber } from '../../utils/format.ts';
+import { isSureSessionPauseReason } from '../../utils/marketHours.ts';
 import { JpgPreviewModal } from '../JpgPreviewModal.tsx';
 import { SureIconBadge } from '../SureIconBadge.tsx';
 import { TradeLevelsScale } from '../TradeLevelsScale.tsx';
@@ -245,6 +246,11 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
   const stats = sureStatus?.stats ?? DEFAULT_STATS;
   const evalData = isNewsPaused ? undefined : sureStatus?.strategyEvaluation;
   const isFeedUnavailable = sureStatus?.marketState === 'UNAVAILABLE';
+  const isSessionPaused =
+    !isNewsPaused &&
+    !isFeedUnavailable &&
+    !sureStatus?.tradeLocked &&
+    isSureSessionPauseReason(sureStatus?.reason);
 
   const formattedLastScanTime = useMemo(() => {
     if (!sureStatus?.lastScannedAt) return null;
@@ -330,11 +336,11 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
             <div className="flex items-center gap-2.5">
               <SureIconBadge variant="header" />
               <h1 className="text-lg sm:text-xl font-display font-bold text-zinc-100">
-                BTC/USD SURE Auto-Scanner (24/7)
+                BTC/USD SURE Auto-Scanner
               </h1>
             </div>
             <p className="text-xs text-zinc-400 max-w-xl leading-relaxed">
-              Strictly automatic 24/7 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 79/100 score + mandatory gates). Automatically pauses around USD high-impact news and resumes when market conditions stabilize.
+              Strictly automatic 60-second multi-timeframe scanner (<span className="font-mono text-zinc-300">1H → 15m → 5m → 1m closed candles</span>, 11 indicators, ≥ 79/100 score + mandatory gates). Fresh SURE entries run strictly during <span className="font-mono text-zinc-300">London & New York sessions (07:00–20:00 UTC / 12:30 PM – 01:30 AM IST)</span>, while open trades remain monitored 24/7 until SL or TP hits and pause around USD high-impact news.
             </p>
           </div>
 
@@ -345,6 +351,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                   ? 'border-red-500/60 bg-red-600/15 text-red-300 shadow-[0_0_20px_-6px_rgba(239,68,68,0.55)]'
                   : isFeedUnavailable
                   ? 'border-red-500/45 bg-red-500/10 text-red-300'
+                  : isSessionPaused
+                  ? 'border-amber-500/45 bg-amber-500/10 text-amber-300'
                   : sureStatus?.tradeLocked
                   ? 'border-[#D4AF37]/45 bg-[#D4AF37]/10 text-[#F5D061]'
                   : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
@@ -352,7 +360,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
             >
               <Activity
                 className={`w-3.5 h-3.5 ${
-                  sureStatus?.tradeLocked || isFeedUnavailable || isNewsPaused
+                  sureStatus?.tradeLocked || isFeedUnavailable || isSessionPaused || isNewsPaused
                     ? ''
                     : 'animate-pulse text-emerald-400'
                 }`}
@@ -364,6 +372,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                     : 'HIGH IMPACT NEWS · PAUSED'
                   : isFeedUnavailable
                   ? 'DATA UNAVAILABLE'
+                  : isSessionPaused
+                  ? 'SESSION PAUSED'
                   : sureStatus?.tradeLocked
                   ? 'TRADE ACTIVE · SCAN PAUSED'
                   : 'AUTO SCANNER ACTIVE'}
@@ -458,7 +468,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
             <span>
               Monitoring:{' '}
               {sureStatus?.monitoringMode === 'REALTIME_SPOT_BBO' ? (
-                <span className="text-emerald-400 font-semibold">Live Spot BBO · 24/7</span>
+                <span className="text-emerald-400 font-semibold">Live Spot BBO · 24/7 SL/TP</span>
               ) : sureStatus?.monitoringMode === 'DELAYED_POLL' ? (
                 <span className="text-amber-400 font-semibold">Delayed Poll</span>
               ) : (
@@ -745,11 +755,20 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 ${
-                isFeedUnavailable ? 'text-red-400' : 'text-[#F5D061]'
+                isFeedUnavailable
+                  ? 'text-red-400'
+                  : isSessionPaused
+                  ? 'text-amber-300'
+                  : 'text-[#F5D061]'
               }`}
             >
               {isFeedUnavailable && <AlertTriangle className="w-4 h-4 text-red-400" />}
-              {isFeedUnavailable ? 'DATA UNAVAILABLE' : 'SCANNING FOR HIGH-QUALITY SETUP'}
+              {isSessionPaused && <Clock className="w-4 h-4 text-amber-300" />}
+              {isFeedUnavailable
+                ? 'DATA UNAVAILABLE'
+                : isSessionPaused
+                ? 'SESSION PAUSED · LONDON & NY ONLY'
+                : 'SCANNING FOR HIGH-QUALITY SETUP'}
             </span>
             {!isFeedUnavailable && (
               <span className="text-xs font-mono text-zinc-400">
@@ -934,7 +953,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
 
         {formattedHistoryItems.length === 0 ? (
           <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-6 text-center text-xs text-zinc-400">
-            No BTC/USD SURE signals recorded yet. Confirmed high-quality setups (≥ 79/100) and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically 24/7.
+            No BTC/USD SURE signals recorded yet. Confirmed high-quality setups (≥ 79/100) during London & New York sessions and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically.
           </div>
         ) : (
           <div className="space-y-2">

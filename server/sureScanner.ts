@@ -24,6 +24,7 @@ import {
   evaluateCandleOutcome,
   evaluateStrictMultiTimeframeStrategy,
   evaluateTickOutcome,
+  getSureSessionLiquidityBlockReason,
 } from './strategyEngine.ts';
 import {
   computeSureHistoryStats,
@@ -712,6 +713,7 @@ export async function runSureSignalScan(options?: {
           : 'SURE_SELL'
         : 'NO_SURE_SIGNAL';
 
+      const sessionPauseReason = getSureSessionLiquidityBlockReason(scanStartedMs);
       const firstBlocker = evaluation.blockers[0] ?? 'Market data integrity check failed.';
       const reason = !evaluation.feedIntegrity.valid
         ? firstBlocker.startsWith('DATA UNAVAILABLE')
@@ -721,6 +723,8 @@ export async function runSureSignalScan(options?: {
         ? `SURE ${emittedNewSignal.direction} ACTIVE (Score ${emittedNewSignal.setupScore}/100, R:R ${emittedNewSignal.riskRewardRatio}). Tracking live XAU/USD Spot until TP HIT or SL HIT.`
         : cooldownBlockedReason
         ? cooldownBlockedReason
+        : sessionPauseReason
+        ? `SESSION PAUSED — ${sessionPauseReason}`
         : `SCANNING FOR HIGH-QUALITY SETUP — ${evaluation.blockers[0] ?? `Score ${evaluation.totalScore}/100 (< 78/100 SURE minimum)`}`;
 
       const weekendClosedNow = isGoldMarketWeekendClosed(scanStartedMs) && quote.freshness !== 'LIVE';

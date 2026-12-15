@@ -30,3 +30,21 @@ export function isMarketClosedStatus(
   }
   return false;
 }
+
+/**
+ * Returns true when the backend SURE scanner reports an intentional pause
+ * outside active London & New York trading sessions (07:00–20:00 UTC / 12:30 PM–01:30 AM IST)
+ * or pre-weekend / rollover liquidity windows.
+ */
+export function isSureSessionPauseReason(reason?: string | null): boolean {
+  if (!reason) return false;
+  const upper = reason.toUpperCase();
+  return (
+    upper.startsWith('SESSION PAUSED') ||
+    upper.includes('OUTSIDE LONDON & NEW YORK') ||
+    upper.includes('ASIAN SESSION PAUSE') ||
+    upper.includes('PRE-WEEKEND RISK WINDOW') ||
+    upper.includes('ROLLOVER WINDOW')
+  );
+}
+

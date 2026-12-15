@@ -1036,6 +1036,15 @@ function computeAll11IndicatorsSnapshot(
   return { indicators, trendClusterBias, trendClusterScore };
 }
 
+export function getBtcSureSessionBlockReason(nowMs = Date.now()): string | null {
+  const d = new Date(nowMs);
+  const utcHour = d.getUTCHours();
+  if (utcHour < 7 || utcHour >= 20) {
+    return 'Outside London & New York active sessions (07:00–20:00 UTC / 12:30 PM–01:30 AM IST) — fresh BTC/USD SURE entries paused.';
+  }
+  return null;
+}
+
 function scoreCategoryFromScore(score: number): SetupScoreCategory {
   if (score >= 82) return 'STRONG SIGNAL';
   if (score >= 75) return 'VALID SIGNAL';
@@ -1351,7 +1360,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     adx15m >= 20 &&
     plusDI15m != null &&
     minusDI15m != null &&
-    plusDI15m - minusDI15m >= 2.5 &&
+    plusDI15m - minusDI15m >= 2.0 &&
     stDir15m > 0 &&
     ema9_15m != null &&
     ema21_15m != null &&
@@ -1364,7 +1373,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     adx15m >= 20 &&
     plusDI15m != null &&
     minusDI15m != null &&
-    minusDI15m - plusDI15m >= 2.5 &&
+    minusDI15m - plusDI15m >= 2.0 &&
     stDir15m < 0 &&
     ema9_15m != null &&
     ema21_15m != null &&
@@ -1812,7 +1821,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     !rejection5mBlocked &&
     !rejection15mBlocked &&
     (mode === 'SURE'
-      ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed || cleanContinuation5m || flow5mOk || st5mMatchesDir
+      ? sweepMatchesTelemetry || sweepRetest5m.retestConfirmed || cleanContinuation5m || flow5mOk
       : sweepRetest5m.retestConfirmed || sweepMatchesTelemetry || st5mMatchesDir);
 
   let score5mSetup = 0;
@@ -2048,9 +2057,11 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const candidateDirection: 'BUY' | 'SELL' | 'NONE' =
     effectiveBias1H === 'BULLISH' ? 'BUY' : effectiveBias1H === 'BEARISH' ? 'SELL' : 'NONE';
 
+  const sessionBlockReasonOverall = mode === 'SURE' ? getBtcSureSessionBlockReason(nowMs) : null;
   let tradeLevels: TradeLevelsAnalysis | undefined;
   let riskGatePass = false;
-  let riskGateDetail = 'No clear directional bias for stop/target sizing.';
+  let riskGateDetail =
+    sessionBlockReasonOverall ?? 'No clear directional bias for stop/target sizing.';
 
   if (candidateDirection !== 'NONE') {
     const extractExchangeTag = (src: string): string => {
@@ -2226,8 +2237,15 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const rrNum = stopDistance > 0 ? (singleTp - spotEntry) / stopDistance : 0;
       const rrValid = rrNum >= 1.495 && blockingWall == null && !opposingZoneBlocked;
 
-      riskGatePass = validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable;
-      riskGateDetail = atrChopBlocked
+      riskGatePass =
+        validStop &&
+        !atrChopBlocked &&
+        rrValid &&
+        feedIntegrity.spreadAcceptable &&
+        sessionBlockReasonOverall == null;
+      riskGateDetail = sessionBlockReasonOverall
+        ? sessionBlockReasonOverall
+        : atrChopBlocked
         ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
@@ -2328,8 +2346,15 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       const rrNum = stopDistance > 0 ? (spotEntry - singleTp) / stopDistance : 0;
       const rrValid = rrNum >= 1.495 && blockingWall == null && !opposingZoneBlocked;
 
-      riskGatePass = validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable;
-      riskGateDetail = atrChopBlocked
+      riskGatePass =
+        validStop &&
+        !atrChopBlocked &&
+        rrValid &&
+        feedIntegrity.spreadAcceptable &&
+        sessionBlockReasonOverall == null;
+      riskGateDetail = sessionBlockReasonOverall
+        ? sessionBlockReasonOverall
+        : atrChopBlocked
         ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
@@ -2425,7 +2450,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     telemetryDir !== 'NEUTRAL' &&
     (mode === 'ANALYSIS'
       ? obvAligned5m || obvAligned1m
-      : (obvAligned5m || obvAligned1m) && (volumeConfirmed5m || volumeOk1m));
+      : (obvAligned5m || (obvAligned1m && (adxVal1H ?? 0) >= 21)) && (volumeConfirmed5m || volumeOk1m));
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
     !climaxExhausted1H &&
@@ -2454,6 +2479,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     }
     if (!obvAligned5m && !obvAligned1m) {
       momentumBlockReasons.push('5M/1M OBV opposing');
+    } else if (mode === 'SURE' && !obvAligned5m && (adxVal1H ?? 0) < 21) {
+      momentumBlockReasons.push('5M OBV opposing under 1H ADX < 21');
     }
     if (mode === 'SURE' && !volumeConfirmed5m && !volumeOk1m) {
       momentumBlockReasons.push(`low volume (5M ${volRatio5m.toFixed(2)}×, 1M ${volRatio1m.toFixed(2)}×)`);

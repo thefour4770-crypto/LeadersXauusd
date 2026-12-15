@@ -1158,9 +1158,10 @@ export function isGoldMarketWeekendClosed(nowMs = Date.now()): boolean {
 }
 
 /**
- * Prevents fresh SURE entries right before weekend market close (Friday >= 18:30 UTC,
- * which risks holding through a 48h weekend gap), during thin daily rollover hours (21:45–23:15 UTC),
- * or during thin Asian hours (01:00–06:59 UTC before London open).
+ * Restricts fresh XAU/USD SURE entries strictly to active London & New York sessions
+ * (07:00–20:00 UTC / 12:30 PM – 01:30 AM IST), while still pausing Friday pre-weekend
+ * (>= 18:30 UTC), rollover illiquidity (21:45–23:15 UTC), Sunday open stabilization,
+ * and weekend closures.
  */
 export function getSureSessionLiquidityBlockReason(nowMs = Date.now()): string | null {
   const d = new Date(nowMs);
@@ -1176,8 +1177,14 @@ export function getSureSessionLiquidityBlockReason(nowMs = Date.now()): string |
   if (day === 0 && minsUtc < 23 * 60 + 30) {
     return 'Sunday market-open stabilization window — awaiting initial liquidity & clean candle formation.';
   }
+  if (day === 6) {
+    return 'Weekend market closed — fresh SURE entries paused.';
+  }
   if (day >= 1 && day <= 5 && utcHour >= 1 && utcHour <= 6) {
     return 'Low-liquidity Asian session pause (01:00–06:59 UTC) — awaiting London open (07:00 UTC) liquidity.';
+  }
+  if (utcHour < 7 || utcHour >= 20) {
+    return 'Outside London & New York active sessions (07:00–20:00 UTC / 12:30 PM–01:30 AM IST) — fresh SURE entries paused.';
   }
   return null;
 }
@@ -2223,9 +2230,11 @@ export function evaluateStrictMultiTimeframeStrategy(
   const candidateDirection: 'BUY' | 'SELL' | 'NONE' =
     effectiveBias1H === 'BULLISH' ? 'BUY' : effectiveBias1H === 'BEARISH' ? 'SELL' : 'NONE';
 
+  const sessionBlockReasonOverall = mode === 'SURE' ? getSureSessionLiquidityBlockReason(nowMs) : null;
   let tradeLevels: TradeLevelsAnalysis | undefined;
   let riskGatePass = false;
-  let riskGateDetail = 'No clear directional bias for stop/target sizing.';
+  let riskGateDetail =
+    sessionBlockReasonOverall ?? 'No clear directional bias for stop/target sizing.';
 
   if (candidateDirection !== 'NONE') {
     const maxStopDist =
@@ -2329,7 +2338,12 @@ export function evaluateStrictMultiTimeframeStrategy(
           : baseStop;
       const rawStop =
         mode === 'SURE'
-          ? Number(Math.max(preCapRawStop, spotEntry - Math.max(minStopDist, atr5mRaw * 1.5)).toFixed(2))
+          ? Number(
+              Math.max(
+                preCapRawStop,
+                spotEntry - Math.min(maxStopDist, Math.max(minStopDist + 1.5, atr5mRaw * 2.2))
+              ).toFixed(2)
+            )
           : preCapRawStop;
       const stopDistance = Number((spotEntry - rawStop).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
@@ -2346,6 +2360,12 @@ export function evaluateStrictMultiTimeframeStrategy(
           mode === 'SURE' ? (w.isRecentClimax ? 1.22 : w.ageBars < 18 ? 1.22 : 1.18) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
+      const closeResLevel = spotResistances5m[0] ?? null;
+      const closeResBlocked =
+        mode === 'SURE' &&
+        closeResLevel != null &&
+        closeResLevel >= spotEntry - atr5mRaw * 0.25 &&
+        closeResLevel - spotEntry < stopDistance * 0.55;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
         structuralTarget != null
@@ -2353,9 +2373,9 @@ export function evaluateStrictMultiTimeframeStrategy(
           : null;
       const singleTp = Number((bufferedStructuralTarget ?? spotEntry + stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (singleTp - spotEntry) / stopDistance : 0;
-      const rrValid = rrNum >= minRrFloor && blockingWall == null;
+      const rrValid = rrNum >= minRrFloor && blockingWall == null && !closeResBlocked;
 
-      const sessionBlockReason = mode === 'SURE' ? getSureSessionLiquidityBlockReason(nowMs) : null;
+      const sessionBlockReason = sessionBlockReasonOverall;
       riskGatePass =
         validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
       riskGateDetail = sessionBlockReason
@@ -2364,6 +2384,8 @@ export function evaluateStrictMultiTimeframeStrategy(
         ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
+        : closeResBlocked && closeResLevel != null
+        ? `Nearby 5M resistance at $${closeResLevel.toFixed(2)} blocks clear upside runway (< 0.55R).`
         : blockingWall != null
         ? `Major 1H resistance at $${blockingWall.toFixed(2)} blocks 1:${minRrFloor.toFixed(1)} minimum R:R.`
         : `Entry $${spotEntry.toFixed(2)} · SL $${rawStop.toFixed(2)} · Single TP $${singleTp.toFixed(2)} (1:${rrNum.toFixed(2)} R:R, Spread $${feedIntegrity.spreadUsd?.toFixed(2)}).`;
@@ -2429,7 +2451,12 @@ export function evaluateStrictMultiTimeframeStrategy(
           : baseStop;
       const rawStop =
         mode === 'SURE'
-          ? Number(Math.min(preCapRawStop, spotEntry + Math.max(minStopDist, atr5mRaw * 1.5)).toFixed(2))
+          ? Number(
+              Math.min(
+                preCapRawStop,
+                spotEntry + Math.min(maxStopDist, Math.max(minStopDist + 1.5, atr5mRaw * 2.2))
+              ).toFixed(2)
+            )
           : preCapRawStop;
       const stopDistance = Number((rawStop - spotEntry).toFixed(2));
       const validStop = stopDistance >= minStopDist && stopDistance <= maxStopDist;
@@ -2444,6 +2471,12 @@ export function evaluateStrictMultiTimeframeStrategy(
           mode === 'SURE' ? (w.isRecentClimax ? 1.22 : w.ageBars < 18 ? 1.22 : 1.18) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
+      const closeSupLevel = spotSupports5m[0] ?? null;
+      const closeSupBlocked =
+        mode === 'SURE' &&
+        closeSupLevel != null &&
+        closeSupLevel <= spotEntry + atr5mRaw * 0.25 &&
+        spotEntry - closeSupLevel < stopDistance * 0.55;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
         structuralTarget != null
@@ -2451,9 +2484,9 @@ export function evaluateStrictMultiTimeframeStrategy(
           : null;
       const singleTp = Number((bufferedStructuralTarget ?? spotEntry - stopDistance * defaultRrMult).toFixed(2));
       const rrNum = stopDistance > 0 ? (spotEntry - singleTp) / stopDistance : 0;
-      const rrValid = rrNum >= minRrFloor && blockingWall == null;
+      const rrValid = rrNum >= minRrFloor && blockingWall == null && !closeSupBlocked;
 
-      const sessionBlockReason = mode === 'SURE' ? getSureSessionLiquidityBlockReason(nowMs) : null;
+      const sessionBlockReason = sessionBlockReasonOverall;
       riskGatePass =
         validStop && !atrChopBlocked && rrValid && feedIntegrity.spreadAcceptable && sessionBlockReason == null;
       riskGateDetail = sessionBlockReason
@@ -2462,6 +2495,8 @@ export function evaluateStrictMultiTimeframeStrategy(
         ? `Extreme 5M ATR chop ($${atr5mRaw.toFixed(2)} > $${atrChopCeiling.toFixed(2)} ceiling) — awaiting calmer SURE volatility.`
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
+        : closeSupBlocked && closeSupLevel != null
+        ? `Nearby 5M support at $${closeSupLevel.toFixed(2)} blocks clear downside runway (< 0.55R).`
         : blockingWall != null
         ? `Major 1H support at $${blockingWall.toFixed(2)} blocks 1:${minRrFloor.toFixed(1)} minimum R:R.`
         : `Entry $${spotEntry.toFixed(2)} · SL $${rawStop.toFixed(2)} · Single TP $${singleTp.toFixed(2)} (1:${rrNum.toFixed(2)} R:R, Spread $${feedIntegrity.spreadUsd?.toFixed(2)}).`;
@@ -2554,7 +2589,8 @@ export function evaluateStrictMultiTimeframeStrategy(
       ? obvAligned5m || obvAligned1m
       : (volumeConfirmed5m || volumeOk1m) &&
         ((obvAligned5m && obvAligned1m) ||
-          ((obvAligned5m || obvAligned1m) && (volRatio1m >= 0.35 || volRatio5m >= 0.35))));
+          ((obvAligned5m || (obvAligned1m && (adxVal1H ?? 0) >= 20)) &&
+            (volRatio1m >= 0.35 || volRatio5m >= 0.35))));
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
     !climaxExhausted1H &&
@@ -2571,6 +2607,8 @@ export function evaluateStrictMultiTimeframeStrategy(
     }
     if (!obvAligned5m && !obvAligned1m) {
       momentumBlockReasons.push('5M/1M OBV opposing');
+    } else if (mode === 'SURE' && !obvAligned5m && (adxVal1H ?? 0) < 20) {
+      momentumBlockReasons.push('5M OBV opposing under 1H ADX < 20');
     }
     if (mode === 'SURE' && !volumeConfirmed5m && !volumeOk1m) {
       momentumBlockReasons.push(`low volume (5M ${volRatio5m.toFixed(2)}×, 1M ${volRatio1m.toFixed(2)}×)`);
