@@ -2929,6 +2929,62 @@ test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) 
   );
 });
 
+test('49. XAU SURE blocks oversold 15M RSI < 34 SELL chases and aligns scoreBreakdown[2].passed with 5M blocks', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // 1. Oversold 15M RSI (< 34) on bearish setup must be blocked in SURE mode
+  const bear = buildBearishDatasets(3630);
+  const c15mOversold = bear.datasets.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 10) return c;
+    const drop = (idx - (arr.length - 11)) * 3.8;
+    const close = Number((c.close - drop).toFixed(2));
+    const open = Number((close + 2.8).toFixed(2));
+    return {
+      ...c,
+      open,
+      close,
+      high: Number((open + 0.6).toFixed(2)),
+      low: Number((close - 0.6).toFixed(2)),
+    };
+  });
+  const resOversold = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bear.datasets, tf15m: makeDataset('15m', c15mOversold) },
+    quote: bear.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.ok(
+    (resOversold.evaluation.structure15M.rsiValue ?? 50) < 34,
+    `Expected oversold 15M RSI < 34, got ${resOversold.evaluation.structure15M.rsiValue}`
+  );
+  assert.notEqual(resOversold.evaluation.action, 'SELL');
+  assert.equal(resOversold.evaluation.mandatoryGates[5].passed, false);
+
+  // 2. Opposing 5M candle block must set scoreBreakdown[2].passed = false
+  const bull = buildBullishDatasets(3780);
+  const c5mOpp = bull.datasets.tf5m.candles.map((c) => ({ ...c }));
+  const last5m = c5mOpp[c5mOpp.length - 1];
+  const atr5m = getLatestAtrSafeForTest(c5mOpp);
+  const oppOpen = Number((last5m.close + atr5m * 0.95).toFixed(2));
+  c5mOpp[c5mOpp.length - 1] = {
+    ...last5m,
+    open: oppOpen,
+    high: Number((oppOpen + 0.4).toFixed(2)),
+    low: Number((last5m.close - 0.2).toFixed(2)),
+  };
+  const resOpp = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf5m: makeDataset('5m', c5mOpp) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(resOpp.evaluation.mandatoryGates[3].passed, false);
+  assert.ok(resOpp.evaluation.scoreBreakdown[2].detail.startsWith('Blocked:'));
+  assert.equal(resOpp.evaluation.scoreBreakdown[2].passed, false);
+});
+
 
 
 

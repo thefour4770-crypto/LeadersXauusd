@@ -1729,8 +1729,8 @@ export function evaluateStrictMultiTimeframeStrategy(
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
 
   const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 41 : 44) : 42;
-  const rsi15mMaxBull = mode === 'SURE' ? 70 : 80;
-  const rsi15mMinBear = mode === 'SURE' ? 25 : 20;
+  const rsi15mMaxBull = mode === 'SURE' ? 68 : 80;
+  const rsi15mMinBear = mode === 'SURE' ? 34 : 20;
   const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 59 : 56) : 58;
 
   const rsi15mOk =
@@ -2551,7 +2551,13 @@ export function evaluateStrictMultiTimeframeStrategy(
       score: score5mSetup,
       maxScore: 25,
       detail: setup5M.summary,
-      passed: effectiveBias1H !== 'NEUTRAL' && direction5m !== 'NEUTRAL' && volatilityRegime5m === 'VALID',
+      passed:
+        effectiveBias1H !== 'NEUTRAL' &&
+        direction5m !== 'NEUTRAL' &&
+        volatilityRegime5m === 'VALID' &&
+        notChasing5m &&
+        !opposing5mCandleBlocked &&
+        !rejection15mBlocked,
     },
     {
       category: 'Liquidity Sweep & Retest',
@@ -2589,7 +2595,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       ? obvAligned5m || obvAligned1m
       : (volumeConfirmed5m || volumeOk1m) &&
         ((obvAligned5m && obvAligned1m) ||
-          ((obvAligned5m || (obvAligned1m && (adxVal1H ?? 0) >= 20)) &&
+          ((obvAligned5m || (!is15mLed && obvAligned1m && (adxVal1H ?? 0) >= 20)) &&
             (volRatio1m >= 0.35 || volRatio5m >= 0.35))));
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
@@ -2607,8 +2613,10 @@ export function evaluateStrictMultiTimeframeStrategy(
     }
     if (!obvAligned5m && !obvAligned1m) {
       momentumBlockReasons.push('5M/1M OBV opposing');
-    } else if (mode === 'SURE' && !obvAligned5m && (adxVal1H ?? 0) < 20) {
-      momentumBlockReasons.push('5M OBV opposing under 1H ADX < 20');
+    } else if (mode === 'SURE' && !obvAligned5m && (is15mLed || (adxVal1H ?? 0) < 20)) {
+      momentumBlockReasons.push(
+        is15mLed ? '5M OBV opposing on 15M-led entry' : '5M OBV opposing under 1H ADX < 20'
+      );
     }
     if (mode === 'SURE' && !volumeConfirmed5m && !volumeOk1m) {
       momentumBlockReasons.push(`low volume (5M ${volRatio5m.toFixed(2)}×, 1M ${volRatio1m.toFixed(2)}×)`);

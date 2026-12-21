@@ -1288,7 +1288,7 @@ test('BTC SURE supports 15M-led intraday entries when 1H EMA9/21 aligns, blocks 
   const c15mStrong = shiftBars(base.tf15m.candles, delta15mLead).map((c, idx, arr) => {
     if (idx < arr.length - 22) return c;
     const steps = idx - (arr.length - 23);
-    const boost = steps * 3.5;
+    const boost = steps * 2.4;
     const close = Number((c.close + boost).toFixed(2));
     const open = Number((c.open + boost - 3).toFixed(2));
     return {
@@ -1519,5 +1519,56 @@ test('BTC SURE enforces London & NY active sessions (07:00-20:00 UTC) and blocks
   assert.equal(activeRes.evaluation.action, 'BUY');
 });
 
+test('BTC SURE blocks overbought 15M RSI > 68 BUY chases and aligns scoreBreakdown[2].passed with 5M blocks', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
 
+  // 1. Overbought 15M RSI (> 68) must be blocked in SURE mode
+  const c15mOverbought = base.tf15m.candles.map((c, idx, arr) => {
+    if (idx < arr.length - 10) return c;
+    const gain = (idx - (arr.length - 11)) * 45;
+    const close = Number((c.close + gain).toFixed(2));
+    const open = Number((close - 35).toFixed(2));
+    return {
+      ...c,
+      open,
+      close,
+      high: Number((close + 15).toFixed(2)),
+      low: Number((open - 15).toFixed(2)),
+    };
+  });
+  const resOverbought = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...base, tf15m: makeBtcDataset('15m', c15mOverbought) },
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.ok(
+    (resOverbought.evaluation.structure15M.rsiValue ?? 50) > 68,
+    `Expected overbought 15M RSI > 68, got ${resOverbought.evaluation.structure15M.rsiValue}`
+  );
+  assert.notEqual(resOverbought.evaluation.action, 'BUY');
+  assert.equal(resOverbought.evaluation.mandatoryGates[5].passed, false);
 
+  // 2. Opposing 5M candle block must set scoreBreakdown[2].passed = false
+  const c5mOpp = base.tf5m.candles.map((c) => ({ ...c }));
+  const last5m = c5mOpp[c5mOpp.length - 1];
+  const oppOpen = Number((last5m.close + 260).toFixed(2));
+  c5mOpp[c5mOpp.length - 1] = {
+    ...last5m,
+    open: oppOpen,
+    high: Number((oppOpen + 25).toFixed(2)),
+    low: Number((last5m.close - 15).toFixed(2)),
+  };
+  const resOpp = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...base, tf5m: makeBtcDataset('5m', c5mOpp) },
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(resOpp.evaluation.mandatoryGates[3].passed, false);
+  assert.ok(resOpp.evaluation.scoreBreakdown[2].detail.startsWith('Blocked:'));
+  assert.equal(resOpp.evaluation.scoreBreakdown[2].passed, false);
+});

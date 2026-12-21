@@ -1271,12 +1271,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
 
   const bullCluster1H =
     ((emaBull1H || smaBull1H || emaFastBull1H) && stDir1H > 0) ||
-    (emaBull1H && smaBull1H) ||
-    maBreakoutBull1H;
+    (mode === 'ANALYSIS' ? (emaBull1H && smaBull1H) || maBreakoutBull1H : maBreakoutBull1H && stDir1H > 0);
   const bearCluster1H =
     ((emaBear1H || smaBear1H || emaFastBear1H) && stDir1H < 0) ||
-    (emaBear1H && smaBear1H) ||
-    maBreakdownBear1H;
+    (mode === 'ANALYSIS' ? (emaBear1H && smaBear1H) || maBreakdownBear1H : maBreakdownBear1H && stDir1H < 0);
   const fullClusterBull1H = emaBull1H && smaBull1H && stDir1H > 0 && longTermBull1H;
   const fullClusterBear1H = emaBear1H && smaBear1H && stDir1H < 0 && longTermBear1H;
 
@@ -1548,8 +1546,8 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     (telemetryDir === 'BEARISH' && (struct15m.bosDetected === 'BEARISH' || struct15m.chochDetected === 'BEARISH'));
 
   const rsi15mMinBull = mode === 'SURE' ? (bbPos15m >= 0.1 ? 41 : 44) : 42;
-  const rsi15mMaxBull = mode === 'SURE' ? 75 : 80;
-  const rsi15mMinBear = mode === 'SURE' ? 25 : 20;
+  const rsi15mMaxBull = mode === 'SURE' ? 68 : 80;
+  const rsi15mMinBear = mode === 'SURE' ? 32 : 20;
   const rsi15mMaxBear = mode === 'SURE' ? (bbPos15m <= 0.9 ? 59 : 56) : 58;
 
   const rsi15mOk =
@@ -2414,7 +2412,15 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       score: score5mSetup,
       maxScore: 25,
       detail: setup5M.summary,
-      passed: effectiveBias1H !== 'NEUTRAL' && direction5m !== 'NEUTRAL' && volatilityRegime5m === 'VALID',
+      passed:
+        effectiveBias1H !== 'NEUTRAL' &&
+        direction5m !== 'NEUTRAL' &&
+        volatilityRegime5m === 'VALID' &&
+        !chop5mBlocked &&
+        notChasing5m &&
+        !opposing5mCandleBlocked &&
+        !rejection5mBlocked &&
+        !rejection15mBlocked,
     },
     {
       category: 'Liquidity Sweep & Retest',
@@ -2450,7 +2456,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     telemetryDir !== 'NEUTRAL' &&
     (mode === 'ANALYSIS'
       ? obvAligned5m || obvAligned1m
-      : (obvAligned5m || (obvAligned1m && (adxVal1H ?? 0) >= 21)) && (volumeConfirmed5m || volumeOk1m));
+      : (obvAligned5m || (!is15mLed && obvAligned1m && (adxVal1H ?? 0) >= 21)) && (volumeConfirmed5m || volumeOk1m));
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
     !climaxExhausted1H &&
@@ -2479,8 +2485,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     }
     if (!obvAligned5m && !obvAligned1m) {
       momentumBlockReasons.push('5M/1M OBV opposing');
-    } else if (mode === 'SURE' && !obvAligned5m && (adxVal1H ?? 0) < 21) {
-      momentumBlockReasons.push('5M OBV opposing under 1H ADX < 21');
+    } else if (mode === 'SURE' && !obvAligned5m && (is15mLed || (adxVal1H ?? 0) < 21)) {
+      momentumBlockReasons.push(
+        is15mLed ? '5M OBV opposing on 15M-led entry' : '5M OBV opposing under 1H ADX < 21'
+      );
     }
     if (mode === 'SURE' && !volumeConfirmed5m && !volumeOk1m) {
       momentumBlockReasons.push(`low volume (5M ${volRatio5m.toFixed(2)}×, 1M ${volRatio1m.toFixed(2)}×)`);
