@@ -1572,3 +1572,31 @@ test('BTC SURE blocks overbought 15M RSI > 68 BUY chases and aligns scoreBreakdo
   assert.ok(resOpp.evaluation.scoreBreakdown[2].detail.startsWith('Blocked:'));
   assert.equal(resOpp.evaluation.scoreBreakdown[2].passed, false);
 });
+
+test('BTC SURE enforces 2.5x 5M ATR SL corridor cap on volatile regimes to avoid bloated stops', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+  // Boost 5m ATR above 0.16% so the 2.5x ATR cap governs (> 0.40% floor) and place recent 5m low > 3.2x ATR below entry
+  const c5mWide = base.tf5m.candles.map((c, idx, arr) => {
+    const pad = idx >= arr.length - 30 ? 90 : 0;
+    const dip = idx === arr.length - 2 ? -640 : 0;
+    return {
+      ...c,
+      high: Number((c.high + pad).toFixed(2)),
+      low: Number((c.low - pad + dip).toFixed(2)),
+    };
+  });
+  const resWide = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...base, tf5m: makeBtcDataset('5m', c5mWide) },
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resWide.evaluation.action, 'BUY');
+  assert.equal(resWide.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resWide.evaluation.mandatoryGates[6].detail.includes('outside valid'),
+    `Expected SL corridor block, got ${resWide.evaluation.mandatoryGates[6].detail}`
+  );
+});

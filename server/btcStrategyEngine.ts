@@ -2088,9 +2088,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
 
     const maxStopDist =
       mode === 'SURE'
-        ? Math.min(
-            Number((spotEntry * 0.0175).toFixed(2)),
-            Math.max(Number((spotEntry * 0.0115).toFixed(2)), Number((atr5mRaw * 4.5).toFixed(2)))
+        ? Math.max(
+            Number((spotEntry * 0.004).toFixed(2)),
+            Math.min(Number((spotEntry * 0.0125).toFixed(2)), Number((atr5mRaw * 2.5).toFixed(2)))
           )
         : Math.max(
             Number((spotEntry * 0.0022).toFixed(2)),
@@ -2151,10 +2151,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     const fallbackStopDist =
       mode === 'SURE'
         ? Math.max(
-            minStopDist + spotEntry * 0.0006,
+            minStopDist + spotEntry * 0.0005,
             Math.min(
               maxStopDist * 0.94,
-              Math.max(atr5mRaw * (is15mLed ? 2.1 : 2.6), atr15mSafe * (is15mLed ? 1.2 : 1.65))
+              Math.max(atr5mRaw * (is15mLed ? 2.0 : 2.25), atr15mSafe * (is15mLed ? 1.15 : 1.45))
             )
           )
         : atr5mRaw * 1.75;
