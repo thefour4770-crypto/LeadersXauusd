@@ -1438,6 +1438,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     mode === 'SURE' &&
     bias1H === 'NEUTRAL' &&
     minAdx1HLeadOk &&
+    diSpreadBull >= 1.5 &&
     fast1HOkBull &&
     (struct15m.direction === 'BULLISH' || struct15m.direction === 'NEUTRAL') &&
     emaFlow15mBull &&
@@ -1447,6 +1448,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     mode === 'SURE' &&
     bias1H === 'NEUTRAL' &&
     minAdx1HLeadOk &&
+    diSpreadBear >= 1.5 &&
     fast1HOkBear &&
     (struct15m.direction === 'BEARISH' || struct15m.direction === 'NEUTRAL') &&
     emaFlow15mBear &&
@@ -2392,6 +2394,21 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const scoreCategory = scoreCategoryFromScore(totalScore);
   const minScoreRequired = mode === 'SURE' ? 79 : 75;
 
+  const volumeObvNonContradictory =
+    telemetryDir !== 'NEUTRAL' &&
+    (mode === 'ANALYSIS'
+      ? obvAligned5m || obvAligned1m
+      : (obvAligned5m || (!is15mLed && obvAligned1m && (adxVal1H ?? 0) >= 21)) && (volumeConfirmed5m || volumeOk1m));
+  const momentumGatePass =
+    telemetryDir !== 'NEUTRAL' &&
+    !climaxExhausted1H &&
+    !climaxCandle1H &&
+    !stall1HRejected &&
+    !climaxExhausted15m &&
+    (mode === 'ANALYSIS'
+      ? (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m)
+      : rsi15mOk && macd15mOk && bbNotOverextended && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
+
   const scoreBreakdown: ScoreBreakdownItem[] = [
     {
       category: '1H Trend Confirmation',
@@ -2441,31 +2458,16 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
       score: scoreVolumeObv,
       maxScore: 5,
       detail: `5M Vol ${volRatio5m.toFixed(2)}× (OBV ${obvAligned5m ? 'aligned' : 'flat/opposing'}) · 1M Vol ${volRatio1m.toFixed(2)}×`,
-      passed: effectiveBias1H !== 'NEUTRAL' && obvAligned5m && (volumeConfirmed5m || volumeOk1m),
+      passed: volumeObvNonContradictory,
     },
     {
       category: 'Momentum Confirmation',
       score: scoreMomentum,
       maxScore: 5,
       detail: `15M RSI ${rsi15m?.toFixed(1) ?? 'N/A'} / MACD ${macd15m.hist?.toFixed(2) ?? 'N/A'} · 1M RSI ${rsi1m?.toFixed(1) ?? 'N/A'}`,
-      passed: effectiveBias1H !== 'NEUTRAL' && (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m),
+      passed: momentumGatePass,
     },
   ];
-
-  const volumeObvNonContradictory =
-    telemetryDir !== 'NEUTRAL' &&
-    (mode === 'ANALYSIS'
-      ? obvAligned5m || obvAligned1m
-      : (obvAligned5m || (!is15mLed && obvAligned1m && (adxVal1H ?? 0) >= 21)) && (volumeConfirmed5m || volumeOk1m));
-  const momentumGatePass =
-    telemetryDir !== 'NEUTRAL' &&
-    !climaxExhausted1H &&
-    !climaxCandle1H &&
-    !stall1HRejected &&
-    !climaxExhausted15m &&
-    (mode === 'ANALYSIS'
-      ? (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m)
-      : rsi15mOk && macd15mOk && bbNotOverextended && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
 
   const momentumBlockReasons: string[] = [];
   if (telemetryDir === 'NEUTRAL') {
