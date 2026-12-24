@@ -282,7 +282,7 @@ export const XauUsdChart = memo(function XauUsdChart({
       layout: {
         background: { type: ColorType.Solid, color: '#0B0C10' },
         textColor: '#A1A1AA',
-        fontFamily: "'Kalam', cursive, system-ui, sans-serif",
+        fontFamily: "'Shantell Sans', system-ui, sans-serif",
         fontSize: 11,
       },
       grid: {
