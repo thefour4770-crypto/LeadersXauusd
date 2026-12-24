@@ -34,8 +34,13 @@ import {
   saveReport,
   setReportsStoreFile,
 } from '../server/reportsStore.ts';
+import { evaluateDxySnapshotFromCandles } from '../server/dxyFeed.ts';
 import {
+  computeBlendedPartialTpPnl,
+  computePartialTpPrice,
   evaluateCandleOutcome,
+  evaluateSignalCandlesWithPartialTp,
+  evaluateSignalTickWithPartialTp,
   evaluateStrictMultiTimeframeStrategy,
   evaluateTickOutcome,
   getSureSessionLiquidityBlockReason,
@@ -3035,3 +3040,176 @@ test('50. XAU SURE blocks fresh 1H pin-bar rejection ceiling and pauses year-end
   assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2027-01-01T10:00:00Z')));
   assert.equal(getSureSessionLiquidityBlockReason(Date.parse('2026-12-22T10:00:00Z')), null);
 });
+
+test('51. XAU SURE DXY opposing-trend confirmation blocks surging USD on BUY / plunging USD on SELL and safely bypasses stale or neutral feeds', () => {
+  const nowSec = Math.floor(NOW_MS / 1000);
+  const makeDxySeries = (start: number, step: number, finalJump: number, staleOffsetSec = 0): Candle[] => {
+    const out: Candle[] = [];
+    let p = start;
+    for (let i = 0; i < 30; i++) {
+      const t = nowSec - (30 - i) * 900 - staleOffsetSec;
+      const move = i >= 26 ? finalJump : step;
+      const open = Number(p.toFixed(3));
+      const close = Number((p + move).toFixed(3));
+      out.push({ time: t, open, high: Math.max(open, close) + 0.02, low: Math.min(open, close) - 0.02, close, volume: 100 });
+      p = close;
+    }
+    return out;
+  };
+
+  // Surging bullish DXY (> +0.15% in 1H)
+  const bullDxy = evaluateDxySnapshotFromCandles(makeDxySeries(105.0, 0.01, 0.08), NOW_MS);
+  assert.equal(bullDxy.available, true);
+  assert.equal(bullDxy.trend, 'BULLISH');
+  assert.equal(bullDxy.strongMove, true);
+
+  // Plunging bearish DXY (< -0.15% in 1H)
+  const bearDxy = evaluateDxySnapshotFromCandles(makeDxySeries(106.5, -0.01, -0.08), NOW_MS);
+  assert.equal(bearDxy.available, true);
+  assert.equal(bearDxy.trend, 'BEARISH');
+  assert.equal(bearDxy.strongMove, true);
+
+  // Calm / small move (< 0.15% in 1H) must not set strongMove
+  const calmDxy = evaluateDxySnapshotFromCandles(makeDxySeries(105.5, 0.005, 0.01), NOW_MS);
+  assert.equal(calmDxy.available, true);
+  assert.equal(calmDxy.strongMove, false);
+
+  // Stale feed (> 35m) bypasses safely
+  const staleDxy = evaluateDxySnapshotFromCandles(makeDxySeries(105.0, 0.01, 0.1, 45 * 60), NOW_MS);
+  assert.equal(staleDxy.available, false);
+  assert.equal(staleDxy.strongMove, false);
+
+  const indicators = createAutoPerfectIndicators();
+  const bull = buildBullishDatasets(3654);
+
+  // Surging bullish DXY must block XAU/USD SURE BUY
+  const blockedBuy = evaluateStrictMultiTimeframeStrategy({
+    datasets: bull.datasets,
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+    dxyContext: bullDxy,
+  });
+  assert.notEqual(blockedBuy.evaluation.action, 'BUY');
+  assert.equal(blockedBuy.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(blockedBuy.evaluation.mandatoryGates[5].detail.includes('DXY opposing surge'));
+
+  // Calm or unavailable DXY must NOT block valid XAU/USD SURE BUY
+  const allowedCalm = evaluateStrictMultiTimeframeStrategy({
+    datasets: bull.datasets,
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+    dxyContext: calmDxy,
+  });
+  assert.equal(allowedCalm.evaluation.action, 'BUY');
+  assert.ok(allowedCalm.evaluation.mandatoryGates[5].detail.includes('DXY'));
+
+  const allowedStale = evaluateStrictMultiTimeframeStrategy({
+    datasets: bull.datasets,
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+    dxyContext: staleDxy,
+  });
+  assert.equal(allowedStale.evaluation.action, 'BUY');
+
+  // Plunging bearish DXY must block XAU/USD SURE SELL
+  const bear = buildBearishDatasets(3630);
+  const blockedSell = evaluateStrictMultiTimeframeStrategy({
+    datasets: bear.datasets,
+    quote: bear.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+    dxyContext: bearDxy,
+  });
+  assert.notEqual(blockedSell.evaluation.action, 'SELL');
+  assert.equal(blockedSell.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(blockedSell.evaluation.mandatoryGates[5].detail.includes('DXY opposing surge'));
+});
+
+test('52. 1.0R partial TP books 50%, moves SL to breakeven, and settles blended PnL accurately on both BE stop and full TP', () => {
+  const entry = 3650;
+  const sl = 3640; // risk = 10
+  const tp = 3665; // reward = 15 (1.5R)
+  const partialTp = computePartialTpPrice('BUY', entry, sl);
+  assert.equal(partialTp, 3660);
+
+  const baseSignal: SureSignalEntry = {
+    id: 'sig-ptp-1',
+    createdAt: new Date(NOW_MS).toISOString(),
+    direction: 'BUY',
+    spotPrice: entry,
+    confidencePct: 84,
+    combinedScore: 0.84,
+    setupScore: 84,
+    scoreCategory: 'STRONG SIGNAL',
+    adxValue: 26,
+    timeframes: ['1H', '15m', '5m', '1m'],
+    tradeLevels: {
+      referencePrice: entry,
+      atrValue: 4,
+      referenceTimeframe: '5m',
+      stopLoss: sl,
+      takeProfit1: tp,
+      takeProfit2: tp,
+      riskPoints: 10,
+      rewardRiskRatio1: '1:1.50',
+      rewardRiskRatio2: '1:1.50',
+      methodology: 'Test partial TP fixture',
+    },
+    riskRewardRatio: '1:1.50',
+    partialTpPrice: partialTp,
+    summary: 'test partial tp',
+    checks: [],
+    status: 'ACTIVE',
+  };
+
+  // 1. Tick hits 1.0R -> books 50% (+5 pts) and flags breakeven SL
+  const partialTick = evaluateSignalTickWithPartialTp(baseSignal, 3660.2, NOW_MS + 60_000);
+  assert.ok(partialTick && partialTick.type === 'PARTIAL_TP_HIT');
+  assert.equal(partialTick.patch.partialTpPnlPoints, 5);
+  assert.equal(partialTick.patch.breakevenSlMoved, true);
+
+  const armedSignal: SureSignalEntry = { ...baseSignal, ...partialTick.patch };
+
+  // 2. Pullback to entry closes risk-free at BE with +5 pts (+0.5R) locked
+  const beClose = evaluateSignalTickWithPartialTp(armedSignal, 3649.8, NOW_MS + 120_000);
+  assert.ok(beClose && beClose.type === 'CLOSED');
+  assert.equal(beClose.status, 'TP_HIT');
+  assert.equal(beClose.isBreakevenStop, true);
+  assert.equal(beClose.closePrice, entry);
+  assert.equal(beClose.pnlPoints, 5);
+
+  // 3. Full TP after partial hit yields blended PnL: 0.5*10 + 0.5*15 = +12.50 pts (+1.25R)
+  const fullTpClose = evaluateSignalTickWithPartialTp(armedSignal, 3665, NOW_MS + 120_000);
+  assert.ok(fullTpClose && fullTpClose.type === 'CLOSED');
+  assert.equal(fullTpClose.status, 'TP_HIT');
+  assert.equal(fullTpClose.isBreakevenStop, false);
+  assert.equal(fullTpClose.pnlPoints, 12.5);
+  assert.equal(computeBlendedPartialTpPnl('BUY', entry, tp, 5), 12.5);
+
+  // 4. Candle recovery: bar 1 crosses 1.0R, bar 2 retraces to entry -> closes TP_HIT with +5 pts
+  const baseSec = Math.floor(NOW_MS / 1000);
+  const recovery = evaluateSignalCandlesWithPartialTp(baseSignal, [
+    { time: baseSec, open: 3652, high: 3661, low: 3651, close: 3658, volume: 10 },
+    { time: baseSec + 60, open: 3658, high: 3659, low: 3649.5, close: 3651, volume: 12 },
+  ]);
+  assert.ok(recovery && recovery.type === 'CLOSED');
+  assert.equal(recovery.status, 'TP_HIT');
+  assert.equal(recovery.partialTpHit, true);
+  assert.equal(recovery.breakevenSlMoved, true);
+  assert.equal(recovery.pnlPoints, 5);
+
+  // 5. Candle recovery with only 1.0R hit so far returns PARTIAL_TP_ONLY
+  const partialOnly = evaluateSignalCandlesWithPartialTp(baseSignal, [
+    { time: baseSec, open: 3652, high: 3661, low: 3651, close: 3658, volume: 10 },
+  ]);
+  assert.ok(partialOnly && partialOnly.type === 'PARTIAL_TP_ONLY');
+  assert.equal(partialOnly.partialTpPnlPoints, 5);
+});
+

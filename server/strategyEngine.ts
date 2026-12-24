@@ -2,6 +2,7 @@ import type {
   Candle,
   CandleDataset,
   Confirmation1MSummary,
+  DxyConfirmationSnapshot,
   FeedIntegrityReport,
   IndicatorResult,
   MarketQuote,
@@ -14,6 +15,7 @@ import type {
   StrictSignalAction,
   StrictStrategyEvaluation,
   Structure15MSummary,
+  SureSignalEntry,
   SureSignalStatus,
   Timeframe,
   TradeLevelsAnalysis,
@@ -54,6 +56,7 @@ export interface StrategyEvaluationOptions {
   maxSpotCandleLagSec?: number;
   maxSpreadUsd?: number;
   maxBasisDiffPct?: number;
+  dxyContext?: DxyConfirmationSnapshot | null;
 }
 
 interface SwingPoint {
@@ -1221,6 +1224,7 @@ export function evaluateStrictMultiTimeframeStrategy(
     maxSpotCandleLagSec = DEFAULT_MAX_SPOT_CANDLE_LAG_SEC,
     maxSpreadUsd = DEFAULT_MAX_SPREAD_USD,
     maxBasisDiffPct = DEFAULT_MAX_BASIS_PCT,
+    dxyContext = null,
   } = options;
 
   const nowSec = Math.floor(nowMs / 1000);
@@ -2651,6 +2655,24 @@ export function evaluateStrictMultiTimeframeStrategy(
     }
   }
 
+  const dxyOpposing =
+    mode === 'SURE' &&
+    dxyContext?.available === true &&
+    dxyContext.strongMove === true &&
+    ((telemetryDir === 'BULLISH' && dxyContext.trend === 'BULLISH') ||
+      (telemetryDir === 'BEARISH' && dxyContext.trend === 'BEARISH'));
+
+  if (dxyOpposing && dxyContext) {
+    momentumBlockReasons.push(
+      `DXY opposing surge (${dxyContext.reason.replace(/\.$/, '')})`
+    );
+  }
+
+  const dxyPassSuffix =
+    mode === 'SURE' && dxyContext?.available
+      ? ` · DXY ${dxyContext.trend.toLowerCase()} (${(dxyContext.change1hPct ?? 0) >= 0 ? '+' : ''}${(dxyContext.change1hPct ?? 0).toFixed(2)}% 1H)`
+      : '';
+
   const mandatoryGates: SignalGateCheck[] = [
     {
       label: 'Market Data & Feed Integrity',
@@ -2687,10 +2709,10 @@ export function evaluateStrictMultiTimeframeStrategy(
     },
     {
       label: 'Volume/OBV & Momentum Non-Contradiction',
-      passed: volumeObvNonContradictory && momentumGatePass,
+      passed: volumeObvNonContradictory && momentumGatePass && !dxyOpposing,
       detail:
-        volumeObvNonContradictory && momentumGatePass
-          ? 'Volume, OBV, RSI & MACD momentum support trade direction without exhaustion.'
+        volumeObvNonContradictory && momentumGatePass && !dxyOpposing
+          ? `Volume, OBV, RSI & MACD momentum support trade direction without exhaustion${dxyPassSuffix}.`
           : `Blocked: ${momentumBlockReasons.join(' · ') || 'Momentum/volume alignment pending'}.`,
     },
     {
@@ -2880,3 +2902,353 @@ export function evaluateCandleOutcome(
   }
   return null;
 }
+
+// =========================================================================
+// Shared 1.0R Partial Take Profit (50% book) + Breakeven SL Helpers
+// =========================================================================
+
+export function computePartialTpPrice(
+  direction: 'BUY' | 'SELL',
+  entryPrice: number,
+  stopLoss: number
+): number {
+  const risk = Math.abs(entryPrice - stopLoss);
+  const target = direction === 'BUY' ? entryPrice + risk : entryPrice - risk;
+  return Number(target.toFixed(2));
+}
+
+export function resolvePartialTpPrice(
+  signal: Pick<SureSignalEntry, 'direction' | 'tradeLevels' | 'partialTpPrice'>
+): number | null {
+  if (typeof signal.partialTpPrice === 'number' && Number.isFinite(signal.partialTpPrice) && signal.partialTpPrice > 0) {
+    return signal.partialTpPrice;
+  }
+  const entry = signal.tradeLevels?.referencePrice;
+  const sl = signal.tradeLevels?.stopLoss;
+  if (!Number.isFinite(entry) || !Number.isFinite(sl) || entry <= 0 || Math.abs(entry - sl) <= 0) {
+    return null;
+  }
+  return computePartialTpPrice(signal.direction, entry, sl);
+}
+
+export function hasPriceHitPartialTp(
+  direction: 'BUY' | 'SELL',
+  partialTpPrice: number,
+  price: number
+): boolean {
+  if (!Number.isFinite(partialTpPrice) || !Number.isFinite(price) || price <= 0) return false;
+  return direction === 'BUY' ? price >= partialTpPrice : price <= partialTpPrice;
+}
+
+export function hasCandleHitPartialTp(
+  direction: 'BUY' | 'SELL',
+  partialTpPrice: number,
+  candle: Candle
+): boolean {
+  if (!Number.isFinite(partialTpPrice) || !candle) return false;
+  return direction === 'BUY' ? candle.high >= partialTpPrice : candle.low <= partialTpPrice;
+}
+
+export function computeBlendedPartialTpPnl(
+  direction: 'BUY' | 'SELL',
+  entryPrice: number,
+  closePrice: number,
+  partialTpPnlPoints: number
+): number {
+  const remainingMove = direction === 'BUY' ? closePrice - entryPrice : entryPrice - closePrice;
+  return Number((partialTpPnlPoints + 0.5 * remainingMove).toFixed(2));
+}
+
+export type PartialTpTickResult =
+  | {
+      type: 'PARTIAL_TP_HIT';
+      patch: {
+        partialTpPrice: number;
+        partialTpHit: true;
+        partialTpHitAt: string;
+        partialTpPnlPoints: number;
+        breakevenSlMoved: true;
+        lastCheckedAt: string;
+        lastCheckedPrice: number;
+      };
+    }
+  | {
+      type: 'CLOSED';
+      status: SureSignalStatus;
+      closePrice: number;
+      pnlPoints: number;
+      isBreakevenStop: boolean;
+    };
+
+/**
+ * Evaluates a live tick against an ACTIVE SURE signal with 1.0R partial TP (50% lock) + breakeven SL.
+ * Returns PARTIAL_TP_HIT when 1.0R is hit for the first time, or CLOSED when TP / SL / BE-SL is hit.
+ */
+export function evaluateSignalTickWithPartialTp(
+  signal: SureSignalEntry,
+  tickPrice: number,
+  nowMs = Date.now()
+): PartialTpTickResult | null {
+  if (!Number.isFinite(tickPrice) || tickPrice <= 0 || !signal.tradeLevels) return null;
+  const entry = signal.tradeLevels.referencePrice;
+  const origSl = signal.tradeLevels.stopLoss;
+  const tp = signal.tradeLevels.takeProfit1;
+  if (!Number.isFinite(entry) || !Number.isFinite(origSl) || !Number.isFinite(tp) || entry <= 0) {
+    return null;
+  }
+
+  const partialTp = resolvePartialTpPrice(signal);
+  const rounded = Number(tickPrice.toFixed(2));
+  const alreadyPartial = signal.partialTpHit === true;
+  const riskPoints = Math.abs(entry - origSl);
+  const lockedPnl =
+    typeof signal.partialTpPnlPoints === 'number' && Number.isFinite(signal.partialTpPnlPoints)
+      ? signal.partialTpPnlPoints
+      : Number((0.5 * riskPoints).toFixed(2));
+
+  if (!alreadyPartial) {
+    // Check full TP first (gap jump over both 1.0R and full TP counts as full TP hit)
+    const hitFullTp = signal.direction === 'BUY' ? tickPrice >= tp : tickPrice <= tp;
+    if (hitFullTp) {
+      const move = signal.direction === 'BUY' ? rounded - entry : entry - rounded;
+      return {
+        type: 'CLOSED',
+        status: 'TP_HIT',
+        closePrice: rounded,
+        pnlPoints: Number(move.toFixed(2)),
+        isBreakevenStop: false,
+      };
+    }
+
+    // Check 1.0R partial TP lock
+    if (partialTp != null && hasPriceHitPartialTp(signal.direction, partialTp, tickPrice)) {
+      const nowIso = new Date(nowMs).toISOString();
+      return {
+        type: 'PARTIAL_TP_HIT',
+        patch: {
+          partialTpPrice: partialTp,
+          partialTpHit: true,
+          partialTpHitAt: nowIso,
+          partialTpPnlPoints: Number((0.5 * riskPoints).toFixed(2)),
+          breakevenSlMoved: true,
+          lastCheckedAt: nowIso,
+          lastCheckedPrice: rounded,
+        },
+      };
+    }
+
+    // Check original stop loss
+    const hitOrigSl = signal.direction === 'BUY' ? tickPrice <= origSl : tickPrice >= origSl;
+    if (hitOrigSl) {
+      const move = signal.direction === 'BUY' ? rounded - entry : entry - rounded;
+      return {
+        type: 'CLOSED',
+        status: 'SL_HIT',
+        closePrice: rounded,
+        pnlPoints: Number(move.toFixed(2)),
+        isBreakevenStop: false,
+      };
+    }
+
+    return null;
+  }
+
+  // Already booked 50% at 1.0R; effective SL is breakeven (entryPrice)
+  const hitFullTp = signal.direction === 'BUY' ? tickPrice >= tp : tickPrice <= tp;
+  if (hitFullTp) {
+    return {
+      type: 'CLOSED',
+      status: 'TP_HIT',
+      closePrice: rounded,
+      pnlPoints: computeBlendedPartialTpPnl(signal.direction, entry, rounded, lockedPnl),
+      isBreakevenStop: false,
+    };
+  }
+
+  const hitBeSl = signal.direction === 'BUY' ? tickPrice <= entry : tickPrice >= entry;
+  if (hitBeSl) {
+    return {
+      type: 'CLOSED',
+      status: 'TP_HIT',
+      closePrice: Number(entry.toFixed(2)),
+      pnlPoints: lockedPnl,
+      isBreakevenStop: true,
+    };
+  }
+
+  return null;
+}
+
+export type PartialTpCandleResult =
+  | {
+      type: 'PARTIAL_TP_ONLY';
+      partialTpPrice: number;
+      partialTpHitAt: string;
+      partialTpPnlPoints: number;
+      candleTime: number;
+      lastCheckedPrice: number;
+    }
+  | {
+      type: 'CLOSED';
+      status: SureSignalStatus;
+      closePrice: number;
+      pnlPoints: number;
+      candleTime: number;
+      partialTpHit: boolean;
+      partialTpPrice?: number;
+      partialTpHitAt?: string;
+      partialTpPnlPoints?: number;
+      breakevenSlMoved: boolean;
+    };
+
+/**
+ * Evaluates closed OHLC candles sequentially against an ACTIVE SURE signal with 1.0R partial TP + BE SL.
+ */
+export function evaluateSignalCandlesWithPartialTp(
+  signal: SureSignalEntry,
+  candles: Candle[]
+): PartialTpCandleResult | null {
+  if (!signal.tradeLevels || !Array.isArray(candles) || candles.length === 0) return null;
+  const entry = signal.tradeLevels.referencePrice;
+  const origSl = signal.tradeLevels.stopLoss;
+  const tp = signal.tradeLevels.takeProfit1;
+  if (!Number.isFinite(entry) || !Number.isFinite(origSl) || !Number.isFinite(tp) || entry <= 0) {
+    return null;
+  }
+
+  const partialTp = resolvePartialTpPrice(signal);
+  const riskPoints = Math.abs(entry - origSl);
+  let partialHit = signal.partialTpHit === true;
+  let partialHitAt = signal.partialTpHitAt;
+  let partialPnl =
+    typeof signal.partialTpPnlPoints === 'number' && Number.isFinite(signal.partialTpPnlPoints)
+      ? signal.partialTpPnlPoints
+      : Number((0.5 * riskPoints).toFixed(2));
+  let triggeredPartialOnRecovery = false;
+  let partialCandleTime = 0;
+  let lastPrice = signal.lastCheckedPrice ?? entry;
+
+  for (const c of candles) {
+    lastPrice = Number(c.close.toFixed(2));
+    const isBuy = signal.direction === 'BUY';
+    const hitFullTp = isBuy ? c.high >= tp : c.low <= tp;
+
+    if (!partialHit) {
+      const hitOrigSl = isBuy ? c.low <= origSl : c.high >= origSl;
+      if (hitOrigSl && hitFullTp) {
+        return {
+          type: 'CLOSED',
+          status: 'AMBIGUOUS',
+          closePrice: lastPrice,
+          pnlPoints: 0,
+          candleTime: c.time,
+          partialTpHit: false,
+          breakevenSlMoved: false,
+        };
+      }
+      if (hitFullTp) {
+        const move = isBuy ? tp - entry : entry - tp;
+        return {
+          type: 'CLOSED',
+          status: 'TP_HIT',
+          closePrice: Number(tp.toFixed(2)),
+          pnlPoints: Number(move.toFixed(2)),
+          candleTime: c.time,
+          partialTpHit: false,
+          breakevenSlMoved: false,
+        };
+      }
+      const hitPartial = partialTp != null && hasCandleHitPartialTp(signal.direction, partialTp, c);
+      if (hitOrigSl && hitPartial) {
+        return {
+          type: 'CLOSED',
+          status: 'AMBIGUOUS',
+          closePrice: lastPrice,
+          pnlPoints: 0,
+          candleTime: c.time,
+          partialTpHit: false,
+          breakevenSlMoved: false,
+        };
+      }
+      if (hitOrigSl) {
+        const move = isBuy ? origSl - entry : entry - origSl;
+        return {
+          type: 'CLOSED',
+          status: 'SL_HIT',
+          closePrice: Number(origSl.toFixed(2)),
+          pnlPoints: Number(move.toFixed(2)),
+          candleTime: c.time,
+          partialTpHit: false,
+          breakevenSlMoved: false,
+        };
+      }
+      if (hitPartial && partialTp != null) {
+        partialHit = true;
+        partialPnl = Number((0.5 * riskPoints).toFixed(2));
+        partialHitAt = new Date((c.time + 60) * 1000).toISOString();
+        triggeredPartialOnRecovery = true;
+        partialCandleTime = c.time;
+        // Check BE stop on subsequent bars to avoid intra-bar ordering ambiguity
+        continue;
+      }
+    } else {
+      const hitBeSl = isBuy ? c.low <= entry : c.high >= entry;
+      if (hitBeSl && hitFullTp) {
+        return {
+          type: 'CLOSED',
+          status: 'AMBIGUOUS',
+          closePrice: lastPrice,
+          pnlPoints: partialPnl,
+          candleTime: c.time,
+          partialTpHit: true,
+          partialTpPrice: partialTp ?? undefined,
+          partialTpHitAt: partialHitAt,
+          partialTpPnlPoints: partialPnl,
+          breakevenSlMoved: true,
+        };
+      }
+      if (hitFullTp) {
+        return {
+          type: 'CLOSED',
+          status: 'TP_HIT',
+          closePrice: Number(tp.toFixed(2)),
+          pnlPoints: computeBlendedPartialTpPnl(signal.direction, entry, tp, partialPnl),
+          candleTime: c.time,
+          partialTpHit: true,
+          partialTpPrice: partialTp ?? undefined,
+          partialTpHitAt: partialHitAt,
+          partialTpPnlPoints: partialPnl,
+          breakevenSlMoved: true,
+        };
+      }
+      if (hitBeSl) {
+        return {
+          type: 'CLOSED',
+          status: 'TP_HIT',
+          closePrice: Number(entry.toFixed(2)),
+          pnlPoints: partialPnl,
+          candleTime: c.time,
+          partialTpHit: true,
+          partialTpPrice: partialTp ?? undefined,
+          partialTpHitAt: partialHitAt,
+          partialTpPnlPoints: partialPnl,
+          breakevenSlMoved: true,
+        };
+      }
+    }
+  }
+
+  if (triggeredPartialOnRecovery && partialTp != null && partialHitAt) {
+    return {
+      type: 'PARTIAL_TP_ONLY',
+      partialTpPrice: partialTp,
+      partialTpHitAt: partialHitAt,
+      partialTpPnlPoints: partialPnl,
+      candleTime: partialCandleTime,
+      lastCheckedPrice: lastPrice,
+    };
+  }
+
+  return null;
+}
+

@@ -356,6 +356,19 @@ export interface SureSignalCheckItem {
 
 export type SureSignalStatus = 'ACTIVE' | 'TP_HIT' | 'SL_HIT' | 'AMBIGUOUS';
 
+export interface DxyConfirmationSnapshot {
+  available: boolean;
+  price: number | null;
+  trend: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  strongMove: boolean;
+  change1hPct: number | null;
+  ema9: number | null;
+  ema21: number | null;
+  asOfUtc: string | null;
+  source: string;
+  reason: string;
+}
+
 export interface SureSignalEntry {
   id: string;
   createdAt: string; // ISO timestamp
@@ -378,6 +391,11 @@ export interface SureSignalEntry {
   durationMs?: number;
   lastCheckedAt?: string;
   lastCheckedPrice?: number;
+  partialTpPrice?: number;
+  partialTpHit?: boolean;
+  partialTpHitAt?: string;
+  partialTpPnlPoints?: number;
+  breakevenSlMoved?: boolean;
 }
 
 export interface SureHistoryStats {

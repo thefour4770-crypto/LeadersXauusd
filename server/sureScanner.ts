@@ -20,10 +20,12 @@ import {
 } from './marketData.ts';
 import { evaluateCurrentNewsProtection } from './newsCalendar.ts';
 import { isGoldMarketWeekendClosed } from '../src/utils/marketHours.ts';
+import { getLiveDxyConfirmation } from './dxyFeed.ts';
 import {
-  evaluateCandleOutcome,
+  computePartialTpPrice,
+  evaluateSignalCandlesWithPartialTp,
+  evaluateSignalTickWithPartialTp,
   evaluateStrictMultiTimeframeStrategy,
-  evaluateTickOutcome,
   getSureSessionLiquidityBlockReason,
 } from './strategyEngine.ts';
 import {
@@ -210,15 +212,38 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
   const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
   if (candlesSince.length === 0) return null;
 
-  const outcome = evaluateCandleOutcome(
-    active.direction,
-    active.tradeLevels.referencePrice,
-    active.tradeLevels.stopLoss,
-    active.tradeLevels.takeProfit1,
-    candlesSince
-  );
+  const outcome = evaluateSignalCandlesWithPartialTp(active, candlesSince);
 
   if (!outcome) return null;
+
+  if (outcome.type === 'PARTIAL_TP_ONLY') {
+    const updated = await updateSureSignal(active.id, {
+      partialTpPrice: outcome.partialTpPrice,
+      partialTpHit: true,
+      partialTpHitAt: outcome.partialTpHitAt,
+      partialTpPnlPoints: outcome.partialTpPnlPoints,
+      breakevenSlMoved: true,
+      lastCheckedAt: outcome.partialTpHitAt,
+      lastCheckedPrice: outcome.lastCheckedPrice,
+    });
+    if (updated) {
+      pendingSlConfirmation = null;
+      const nextHistory = await listSureSignals();
+      latestStatus = {
+        ...latestStatus,
+        tradeLocked: true,
+        latestPrice: outcome.lastCheckedPrice,
+        reason: `50% PROFIT LOCKED @ 1.0R ($${outcome.partialTpPrice.toFixed(2)}, +${outcome.partialTpPnlPoints.toFixed(
+          2
+        )} pts) — SL moved to Breakeven $${active.tradeLevels.referencePrice.toFixed(2)}.`,
+        activeSignal: updated,
+        history: nextHistory,
+        stats: computeSureHistoryStats(nextHistory),
+      };
+      broadcast('sure_status');
+    }
+    return updated;
+  }
 
   const closedAtMs = resolveCandleClosedAtMs(outcome.candleTime, active.createdAt);
   const closedAt = new Date(closedAtMs).toISOString();
@@ -232,17 +257,27 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
     durationMs,
     lastCheckedAt: closedAt,
     lastCheckedPrice: outcome.closePrice,
+    ...(outcome.partialTpHit
+      ? {
+          partialTpHit: true,
+          partialTpPrice: outcome.partialTpPrice ?? active.partialTpPrice,
+          partialTpHitAt: outcome.partialTpHitAt ?? active.partialTpHitAt,
+          partialTpPnlPoints: outcome.partialTpPnlPoints ?? active.partialTpPnlPoints,
+          breakevenSlMoved: true,
+        }
+      : {}),
   });
 
   if (updated) {
     pendingSlConfirmation = null;
     const nextHistory = await listSureSignals();
+    const partialNote = outcome.partialTpHit ? ' (50% booked @ 1.0R + BE)' : '';
     latestStatus = {
       ...latestStatus,
       tradeLocked: false,
       marketState: 'NO_SURE_SIGNAL',
       latestPrice: outcome.closePrice,
-      reason: `${formatOutcomeBanner(outcome.status)} recorded on recovery for SURE ${
+      reason: `${formatOutcomeBanner(outcome.status)}${partialNote} recorded on recovery for SURE ${
         updated.direction
       } at $${Number(outcome.closePrice).toFixed(2)}.`,
       activeSignal: updated,
@@ -269,13 +304,7 @@ async function executeOutcomeCheckAtPrice(
     return false;
   }
 
-  const hit = evaluateTickOutcome(
-    active.direction,
-    active.tradeLevels.referencePrice,
-    active.tradeLevels.stopLoss,
-    active.tradeLevels.takeProfit1,
-    price
-  );
+  const hit = evaluateSignalTickWithPartialTp(active, price, nowMs);
   if (!hit) {
     if (pendingSlConfirmation?.signalId === active.id) {
       pendingSlConfirmation = null;
@@ -283,8 +312,28 @@ async function executeOutcomeCheckAtPrice(
     return false;
   }
 
-  // Require 2 consecutive live SL-breaching ticks within 15s to prevent single-tick outlier spikes from stopping out active trades
-  if (hit.status === 'SL_HIT') {
+  if (hit.type === 'PARTIAL_TP_HIT') {
+    pendingSlConfirmation = null;
+    const updated = await updateSureSignal(active.id, hit.patch);
+    if (!updated) return false;
+    const nextHistory = await listSureSignals();
+    latestStatus = {
+      ...latestStatus,
+      tradeLocked: true,
+      latestPrice: hit.patch.lastCheckedPrice,
+      reason: `50% PROFIT LOCKED @ 1.0R ($${hit.patch.partialTpPrice.toFixed(2)}, +${hit.patch.partialTpPnlPoints.toFixed(
+        2
+      )} pts) on SURE ${updated.direction} — SL moved to Breakeven ($${updated.tradeLevels.referencePrice.toFixed(2)}).`,
+      activeSignal: updated,
+      history: nextHistory,
+      stats: computeSureHistoryStats(nextHistory),
+    };
+    broadcast('sure_status');
+    return true;
+  }
+
+  // Require 2 consecutive live SL-breaching (or BE-SL-breaching) ticks within 15s to prevent single-tick outlier spikes
+  if (hit.status === 'SL_HIT' || hit.isBreakevenStop) {
     const isConfirmedSecondTick =
       pendingSlConfirmation != null &&
       pendingSlConfirmation.signalId === active.id &&
@@ -312,7 +361,11 @@ async function executeOutcomeCheckAtPrice(
   if (!updated) return false;
 
   const nextHistory = await listSureSignals();
-  const outcomeText = formatOutcomeBanner(hit.status);
+  const outcomeText = hit.isBreakevenStop
+    ? 'PARTIAL TP + BREAKEVEN EXIT'
+    : active.partialTpHit
+    ? 'FULL TP HIT (50% @ 1.0R + 50% @ TP)'
+    : formatOutcomeBanner(hit.status);
   const pnlSign = hit.pnlPoints >= 0 ? '+' : '';
 
   latestStatus = {
@@ -610,12 +663,15 @@ export async function runSureSignalScan(options?: {
         return latestStatus;
       }
 
+      const dxyContext = IS_TEST_ENV ? null : await getLiveDxyConfirmation(scanStartedMs).catch(() => null);
+
       const { evaluation, tradeLevels } = evaluateStrictMultiTimeframeStrategy({
         datasets,
         quote,
         indicatorConfigs: indicators,
         mode: 'SURE',
         nowMs: scanStartedMs,
+        dxyContext,
       });
 
       const checks: SureSignalCheckItem[] = evaluation.mandatoryGates.map((g) => ({
@@ -685,6 +741,11 @@ export async function runSureSignalScan(options?: {
             timeframes: [...AUTO_PERFECT_TIMEFRAMES],
             tradeLevels,
             riskRewardRatio: tradeLevels.rewardRiskRatio1,
+            partialTpPrice: computePartialTpPrice(
+              evaluation.action,
+              tradeLevels.referencePrice,
+              tradeLevels.stopLoss
+            ),
             summary: `${evaluation.action} confirmed (${evaluation.totalScore}/100 · ${evaluation.scoreCategory}) across 1H Trend -> 15M BOS/CHoCH -> 5M Sweep/Retest -> 1M Closed Candle.`,
             checks,
             status: 'ACTIVE',
@@ -867,47 +928,44 @@ export async function restoreActiveSureSignal(
       : Math.floor(Date.now() / 1000) - 3_600;
     const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
     const candleOutcome =
-      candlesSince.length > 0
-        ? evaluateCandleOutcome(
-            entry.direction,
-            entry.tradeLevels.referencePrice,
-            entry.tradeLevels.stopLoss,
-            entry.tradeLevels.takeProfit1,
-            candlesSince
-          )
-        : null;
+      candlesSince.length > 0 ? evaluateSignalCandlesWithPartialTp(entry, candlesSince) : null;
+    const closedCandleOutcome = candleOutcome && candleOutcome.type === 'CLOSED' ? candleOutcome : null;
     const quote = IS_TEST_ENV ? null : await fetchLiveXauUsdQuote().catch(() => null);
     const validQuotePrice =
       quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
-    const tickOutcome =
-      !candleOutcome && validQuotePrice != null
-        ? evaluateTickOutcome(
-            entry.direction,
-            entry.tradeLevels.referencePrice,
-            entry.tradeLevels.stopLoss,
-            entry.tradeLevels.takeProfit1,
-            validQuotePrice
-          )
+    const tickEval =
+      !closedCandleOutcome && validQuotePrice != null
+        ? evaluateSignalTickWithPartialTp(entry, validQuotePrice)
         : null;
+    const tickOutcome = tickEval && tickEval.type === 'CLOSED' ? tickEval : null;
 
     const nowMs = Date.now();
     const createdMs = new Date(entry.createdAt).getTime();
-    const resolvedClosedMs = candleOutcome
-      ? resolveCandleClosedAtMs(candleOutcome.candleTime, entry.createdAt, nowMs)
+    const resolvedClosedMs = closedCandleOutcome
+      ? resolveCandleClosedAtMs(closedCandleOutcome.candleTime, entry.createdAt, nowMs)
       : nowMs;
     const closedAt = new Date(resolvedClosedMs).toISOString();
     const durationMs = Number.isFinite(createdMs) ? Math.max(0, resolvedClosedMs - createdMs) : 0;
 
-    const finalizedEntry: SureSignalEntry = candleOutcome
+    const finalizedEntry: SureSignalEntry = closedCandleOutcome
       ? {
           ...entry,
-          status: candleOutcome.status,
+          status: closedCandleOutcome.status,
           closedAt,
-          closePrice: candleOutcome.closePrice,
-          pnlPoints: candleOutcome.pnlPoints,
+          closePrice: closedCandleOutcome.closePrice,
+          pnlPoints: closedCandleOutcome.pnlPoints,
           durationMs,
           lastCheckedAt: closedAt,
-          lastCheckedPrice: candleOutcome.closePrice,
+          lastCheckedPrice: closedCandleOutcome.closePrice,
+          ...(closedCandleOutcome.partialTpHit
+            ? {
+                partialTpHit: true,
+                partialTpPrice: closedCandleOutcome.partialTpPrice ?? entry.partialTpPrice,
+                partialTpHitAt: closedCandleOutcome.partialTpHitAt ?? entry.partialTpHitAt,
+                partialTpPnlPoints: closedCandleOutcome.partialTpPnlPoints ?? entry.partialTpPnlPoints,
+                breakevenSlMoved: true,
+              }
+            : {}),
         }
       : tickOutcome
       ? {

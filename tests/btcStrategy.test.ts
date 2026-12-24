@@ -1600,3 +1600,49 @@ test('BTC SURE enforces 2.5x 5M ATR SL corridor cap on volatile regimes to avoid
     `Expected SL corridor block, got ${resWide.evaluation.mandatoryGates[6].detail}`
   );
 });
+
+test('BTC SURE blocks fresh 1H pin-bar rejection ceiling within 1.15R clearance', () => {
+  const indicators = createAutoPerfectIndicators();
+  const base = makeAlignedBtcDatasets(true);
+  const baseRes = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: base,
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.equal(baseRes.evaluation.action, 'BUY', baseRes.evaluation.blockers.join(' | '));
+  assert.ok(baseRes.tradeLevels);
+
+  // Inject a fresh 1H pin-bar rejection ceiling (~1.05x ATR range, ~58% upper wick) at ~1.08R above entry
+  // This specifically verifies the upgraded 1.15R climax/pin-bar clearance rule on BTC
+  const c1HPin = base.tf1H.candles.map((c) => ({ ...c }));
+  const lastIdx = c1HPin.length - 1;
+  const lastBar = c1HPin[lastIdx];
+  const recentRanges = c1HPin.slice(-15, -1).map((c) => c.high - c.low);
+  const approxAtr1H = recentRanges.reduce((s, v) => s + v, 0) / Math.max(1, recentRanges.length);
+  const riskPts = baseRes.tradeLevels.riskPoints;
+  const pinHigh = Number((base.spotMid + Math.max(approxAtr1H * 0.62, riskPts * 1.08)).toFixed(2));
+  const pinRange = Math.max(approxAtr1H * 1.1, (pinHigh - lastBar.close) / 0.56);
+  c1HPin[lastIdx] = {
+    ...lastBar,
+    open: Number((lastBar.close - 80).toFixed(2)),
+    high: pinHigh,
+    low: Number((pinHigh - pinRange).toFixed(2)),
+  };
+
+  const resPin = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...base, tf1H: makeBtcDataset('1H', c1HPin) },
+    quote: makeBtcQuote(base.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resPin.evaluation.action, 'BUY');
+  assert.equal(resPin.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resPin.evaluation.mandatoryGates[6].detail.includes('Major 1H resistance'),
+    `Expected Major 1H resistance block on BTC pin-bar ceiling, got: ${resPin.evaluation.mandatoryGates[6].detail}`
+  );
+});
+

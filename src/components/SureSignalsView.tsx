@@ -720,18 +720,38 @@ export const SureSignalsView = memo(function SureSignalsView({
                   className={`rounded-xl bg-[#0D0E12] border p-3 space-y-1 ${
                     spotlightStatus === 'SL_HIT'
                       ? 'border-red-400 bg-red-500/15'
+                      : spotlight.breakevenSlMoved
+                      ? 'border-amber-400/50 bg-amber-500/10'
                       : 'border-red-500/32'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] text-red-400 font-semibold">
-                    <span>Stop Loss (SL)</span>
+                  <div
+                    className={`flex items-center justify-between text-[11px] font-semibold ${
+                      spotlight.breakevenSlMoved ? 'text-amber-300' : 'text-red-400'
+                    }`}
+                  >
+                    <span>{spotlight.breakevenSlMoved ? 'Stop Loss (BE)' : 'Stop Loss (SL)'}</span>
                     {spotlightStatus === 'SL_HIT' && <span className="font-bold">SL HIT</span>}
+                    {spotlight.breakevenSlMoved && spotlightStatus === 'ACTIVE' && (
+                      <span className="font-bold">RISK-FREE</span>
+                    )}
                   </div>
-                  <div className="text-base font-bold text-red-400">
-                    ${safeFixed(spotlight.tradeLevels.stopLoss)}
+                  <div
+                    className={`text-base font-bold ${
+                      spotlight.breakevenSlMoved ? 'text-amber-300' : 'text-red-400'
+                    }`}
+                  >
+                    $
+                    {safeFixed(
+                      spotlight.breakevenSlMoved
+                        ? spotlight.tradeLevels.referencePrice
+                        : spotlight.tradeLevels.stopLoss
+                    )}
                   </div>
                   <div className="text-[10px] text-zinc-500">
-                    -${safeFixed(spotlight.tradeLevels.riskPoints)} risk
+                    {spotlight.breakevenSlMoved
+                      ? `Moved to Entry (orig $${safeFixed(spotlight.tradeLevels.stopLoss)})`
+                      : `-$${safeFixed(spotlight.tradeLevels.riskPoints)} risk`}
                   </div>
                 </div>
                 <div
@@ -753,6 +773,27 @@ export const SureSignalsView = memo(function SureSignalsView({
                   </div>
                 </div>
               </div>
+
+              {spotlight.partialTpPrice != null && (
+                <div
+                  className={`rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono ${
+                    spotlight.partialTpHit
+                      ? 'border-emerald-400/45 bg-emerald-500/10 text-emerald-300'
+                      : 'border-[#D4AF37]/25 bg-[#0D0E12] text-zinc-300'
+                  }`}
+                >
+                  <span className="font-semibold">
+                    {spotlight.partialTpHit
+                      ? `50% LOCKED @ 1.0R ($${safeFixed(spotlight.partialTpPrice)}) · SL AT BE`
+                      : `1.0R Partial TP: $${safeFixed(spotlight.partialTpPrice)} (Book 50% → SL moves to BE)`}
+                  </span>
+                  {spotlight.partialTpHit && spotlight.partialTpPnlPoints != null && (
+                    <span className="text-emerald-300 font-bold">
+                      +{safeFixed(spotlight.partialTpPnlPoints)} pts secured
+                    </span>
+                  )}
+                </div>
+              )}
 
               <TradeLevelsScale
                 classification={spotlight.direction}
@@ -1030,6 +1071,16 @@ export const SureSignalsView = memo(function SureSignalsView({
                       <span>SL ${safeFixed(item.tradeLevels?.stopLoss)}</span>
                       <span>·</span>
                       <span>TP ${safeFixed(item.tradeLevels?.takeProfit1)}</span>
+                      {item.partialTpPrice != null && (
+                        <>
+                          <span>·</span>
+                          <span className={item.partialTpHit ? 'text-emerald-300 font-semibold' : ''}>
+                            {item.partialTpHit
+                              ? '50% @ 1.0R · SL BE'
+                              : `1R $${safeFixed(item.partialTpPrice)}`}
+                          </span>
+                        </>
+                      )}
                       <span>·</span>
                       <span>R:R {item.riskRewardRatio}</span>
                       <span>·</span>

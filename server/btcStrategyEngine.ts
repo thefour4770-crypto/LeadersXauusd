@@ -172,13 +172,14 @@ function detectUnsweptMajorWalls1H(
       peakBar.high - lastClosed1H.close,
       peakBar.high - peakBar.close
     );
+    const peakUpperWick = peakBar.high - peakBar.close;
+    const peakWickRatio = peakUpperWick / peakRange;
     const peakClimaxCandle =
-      peakRange >= atr1H * 1.35 &&
-      peakBar.high - peakBar.close >= atr1H * 0.75 &&
-      (peakBar.high - peakBar.close) / peakRange >= 0.35;
+      (peakRange >= atr1H * 1.35 && peakUpperWick >= atr1H * 0.75 && peakWickRatio >= 0.35) ||
+      (peakRange >= atr1H * 0.95 && peakUpperWick >= atr1H * 0.55 && peakWickRatio >= 0.52);
     const peakRejected =
       (maxIdx <= recent24.length - 2 && closedPeakPullback >= atr1H * 1.45) ||
-      (peakClimaxCandle && closedPeakPullback >= atr1H * 0.65) ||
+      (peakClimaxCandle && closedPeakPullback >= atr1H * 0.55) ||
       (hasLiveProbe &&
         livePeakPullback >= Math.max(minLiveRejectUsd, atr1H * 1.1) &&
         closedPeakPullback >= Math.max(minClosedRejectUsd, atr1H * 0.2));
@@ -200,13 +201,14 @@ function detectUnsweptMajorWalls1H(
       lastClosed1H.close - troughBar.low,
       troughBar.close - troughBar.low
     );
+    const troughLowerWick = troughBar.close - troughBar.low;
+    const troughWickRatio = troughLowerWick / troughRange;
     const troughClimaxCandle =
-      troughRange >= atr1H * 1.35 &&
-      troughBar.close - troughBar.low >= atr1H * 0.75 &&
-      (troughBar.close - troughBar.low) / troughRange >= 0.35;
+      (troughRange >= atr1H * 1.35 && troughLowerWick >= atr1H * 0.75 && troughWickRatio >= 0.35) ||
+      (troughRange >= atr1H * 0.95 && troughLowerWick >= atr1H * 0.55 && troughWickRatio >= 0.52);
     const troughRejected =
       (minIdx <= recent24.length - 2 && closedTroughBounce >= atr1H * 1.45) ||
-      (troughClimaxCandle && closedTroughBounce >= atr1H * 0.65) ||
+      (troughClimaxCandle && closedTroughBounce >= atr1H * 0.55) ||
       (hasLiveProbe &&
         liveTroughBounce >= Math.max(minLiveRejectUsd, atr1H * 1.1) &&
         closedTroughBounce >= Math.max(minClosedRejectUsd, atr1H * 0.2));
@@ -2214,7 +2216,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         setup5M.supplyZone[0] - spotEntry < stopDistance * 0.35 &&
         setup5M.supplyZone[1] - setup5M.supplyZone[0] >= atr5mRaw * 0.5;
       const blockingWall = macroWallResistances.find((w) => {
-        const wallClearanceR = mode === 'SURE' ? 1.0 : 1.15;
+        const wallClearanceR = mode === 'SURE' ? (w.isRecentClimax ? 1.15 : 1.0) : 1.15;
         return w.price > spotEntry + atr5mRaw * 0.85 && w.price < spotEntry + stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult =
@@ -2323,7 +2325,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
         spotEntry - setup5M.demandZone[1] < stopDistance * 0.35 &&
         setup5M.demandZone[1] - setup5M.demandZone[0] >= atr5mRaw * 0.5;
       const blockingWall = macroWallSupports.find((w) => {
-        const wallClearanceR = mode === 'SURE' ? 1.0 : 1.15;
+        const wallClearanceR = mode === 'SURE' ? (w.isRecentClimax ? 1.15 : 1.0) : 1.15;
         return w.price < spotEntry - atr5mRaw * 0.85 && w.price > spotEntry - stopDistance * wallClearanceR;
       })?.price;
       const defaultRrMult =
