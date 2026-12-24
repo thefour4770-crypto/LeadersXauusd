@@ -122,7 +122,7 @@ export const SignalsView = memo(function SignalsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#121318] border border-[#D4AF37]/30 self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#081226] border border-[#D4AF37]/30 self-start sm:self-auto">
           {(['ALL', 'BUY', 'SELL', 'HOLD'] as FilterOption[]).map((opt) => (
             <button
               key={opt}
@@ -182,12 +182,12 @@ export const SignalsView = memo(function SignalsView({
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-24 rounded-2xl border border-[#D4AF37]/30 bg-[#121318] animate-pulse"
+              className="h-24 rounded-2xl border border-[#D4AF37]/30 bg-[#081226] animate-pulse"
             />
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-8 text-center space-y-3">
+        <div className="rounded-2xl royal-card p-8 text-center space-y-3">
           <div className="mx-auto w-11 h-11 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
             <FileText className="w-5 h-5" />
           </div>
@@ -239,7 +239,7 @@ export const SignalsView = memo(function SignalsView({
                     setSelectedReport(report);
                   }
                 }}
-                className="w-full text-left rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] hover:border-[#D4AF37]/55 p-4 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                className="perf-list-item w-full text-left rounded-2xl royal-card hover:border-[#D4AF37]/55 p-4 transition-colors cursor-pointer flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -284,7 +284,7 @@ export const SignalsView = memo(function SignalsView({
                     className={`min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                       exportedReportId === report.id
                         ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
-                        : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                        : 'border-[#D4AF37]/30 bg-[#0d1c38] text-[#F5D061] hover:bg-[#D4AF37]/15'
                     }`}
                   >
                     {exportedReportId === report.id ? (

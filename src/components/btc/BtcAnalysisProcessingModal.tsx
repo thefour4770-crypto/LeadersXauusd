@@ -31,7 +31,7 @@ export function BtcAnalysisProcessingModal({
 }: BtcAnalysisProcessingModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02050c]/92 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="BTCUSD Analysis Processing"
@@ -40,7 +40,7 @@ export function BtcAnalysisProcessingModal({
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.2 }}
-        className="w-full max-w-md rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_16px_48px_-16px_rgba(212,175,55,0.28)] p-6 space-y-5"
+        className="w-full max-w-md rounded-2xl border border-[#D4AF37]/35 bg-[#081226] shadow-[0_16px_48px_-16px_rgba(212,175,55,0.28)] p-6 space-y-5"
       >
         {errorMessage ? (
           <div className="space-y-4 text-center">
@@ -92,7 +92,7 @@ export function BtcAnalysisProcessingModal({
                       isDone
                         ? 'border-[#D4AF37]/18 bg-[#D4AF37]/10 text-zinc-100'
                         : isActive
-                        ? 'border-[#D4AF37]/35 bg-[#181A20] text-[#F5D061]'
+                        ? 'border-[#D4AF37]/35 bg-[#0d1c38] text-[#F5D061]'
                         : 'border-[#D4AF37]/12 bg-[#0E0F14] text-zinc-500'
                     }`}
                   >

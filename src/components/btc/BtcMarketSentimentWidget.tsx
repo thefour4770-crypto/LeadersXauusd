@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Activity, AlertCircle, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { Activity, AlertCircle, Clock, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import type { MarketSentiment24h } from '../../types/market.ts';
 import { safeFixed, safeNumber } from '../../utils/format.ts';
 
@@ -16,22 +16,23 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
 }: BtcMarketSentimentWidgetProps) {
   if (loading && !sentiment) {
     return (
-      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] p-4 space-y-3 animate-pulse">
-        <div className="h-4 w-40 bg-white/10 rounded" />
+      <section className="royal-card rounded-2xl p-4 space-y-3 animate-pulse">
+        <div className="h-4 w-44 bg-white/10 rounded" />
+        <div className="h-8 w-52 bg-white/10 rounded" />
         <div className="h-3 w-full bg-white/8 rounded-full" />
-        <div className="h-10 w-full bg-white/5 rounded-xl" />
+        <div className="h-12 w-full bg-white/5 rounded-xl" />
       </section>
     );
   }
 
   if (!sentiment || error) {
     return (
-      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] p-4 flex items-center justify-between gap-3">
+      <section className="royal-card rounded-2xl p-4 flex items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-xs font-display font-semibold text-zinc-200">
+          <h2 className="text-sm font-display font-semibold text-zinc-100">
             BTC/USD Market Sentiment (24H Hourly Volatility)
           </h2>
-          <p className="text-xs text-red-400 inline-flex items-center gap-1.5">
+          <p className="text-xs text-rose-400 inline-flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5" />
             <span>{error || 'DATA UNAVAILABLE'}</span>
           </p>
@@ -43,69 +44,85 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
   const isBull = sentiment.direction === 'BULLISH';
   const isBear = sentiment.direction === 'BEARISH';
   const accentColor = isBull
-    ? 'text-emerald-400'
+    ? 'text-[#39f374]'
     : isBear
-    ? 'text-red-400'
-    : 'text-[#F5D061]';
+    ? 'text-rose-400'
+    : 'text-[#FFE28A]';
   const DirIcon = isBull ? TrendingUp : isBear ? TrendingDown : Minus;
 
-  const dominantPct =
-    safeNumber(sentiment.bullishSharePct) >= safeNumber(sentiment.bearishSharePct)
-      ? `${safeNumber(sentiment.bullishSharePct)}% Bullish`
-      : `${safeNumber(sentiment.bearishSharePct)}% Bearish`;
+  const bullPct = Math.max(0, Math.min(100, safeNumber(sentiment.bullishSharePct)));
+  const bearPct = Math.max(0, Math.min(100, safeNumber(sentiment.bearishSharePct)));
+  const dominantLabel =
+    bullPct >= bearPct ? `${bullPct}% Bullish` : `${bearPct}% Bearish`;
 
   return (
-    <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+    <section className="royal-card rounded-2xl p-4 space-y-3">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-[#D4AF37]" />
-          <h2 className="text-sm font-display font-semibold text-zinc-100">
-            Market Sentiment
+        <div className="flex items-center gap-2 min-w-0">
+          <Activity className="w-4 h-4 text-[#D4AF37] shrink-0" />
+          <h2 className="text-xs sm:text-sm font-display font-semibold text-zinc-100 truncate">
+            BTC/USD Market Sentiment (24H Hourly Volatility)
           </h2>
-          <span className="text-[11px] font-mono text-zinc-400">
-            · 24H Hourly Volatility · {sentiment.freshness} · 24/7
-          </span>
         </div>
 
-        <div className={`inline-flex items-center gap-1.5 text-sm font-mono font-bold tabular-nums ${accentColor}`}>
-          <DirIcon className="w-4 h-4" />
-          <span>
-            {safeNumber(sentiment.directionalTrendPct) >= 0 ? '+' : ''}
-            {safeFixed(sentiment.directionalTrendPct, 1, '0.0')}%
+        <span
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10.5px] font-mono font-semibold whitespace-nowrap ${
+            sentiment.freshness === 'LIVE'
+              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
+              : 'border-amber-400/35 bg-amber-500/12 text-amber-300'
+          }`}
+        >
+          {sentiment.freshness === 'LIVE' && (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          )}
+          {sentiment.freshness}
+        </span>
+      </div>
+
+      {/* Headline Trend */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+        <div className="flex items-baseline gap-2">
+          <span className={`inline-flex items-center gap-1 text-xl sm:text-2xl font-bold ${accentColor}`}>
+            <DirIcon className="w-4 h-4 shrink-0" />
+            <span>
+              {safeNumber(sentiment.directionalTrendPct) >= 0 ? '+' : ''}
+              {safeFixed(sentiment.directionalTrendPct, 1, '0.0')}%
+            </span>
           </span>
-          <span className="text-xs font-medium text-zinc-400">({dominantPct})</span>
+          <span className="text-xs text-zinc-300 font-semibold">
+            {dominantLabel}
+          </span>
         </div>
+        <span className="text-[11px] text-zinc-400">
+          {sentiment.upHours} Up · {sentiment.downHours} Down ({sentiment.hoursAnalyzed}h)
+        </span>
       </div>
 
       {/* Directional Pressure Bar */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-          <span className="text-emerald-400 font-semibold">
-            Bullish Pressure {safeNumber(sentiment.bullishSharePct)}%
-          </span>
-          <span className="text-red-400 font-semibold">
-            Bearish Pressure {safeNumber(sentiment.bearishSharePct)}%
-          </span>
+      <div className="space-y-1">
+        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#050c1a] border border-[#D4AF37]/20">
+          <div
+            className="h-full bg-emerald-500 transition-[width] duration-300"
+            style={{ width: `${bullPct}%` }}
+          />
+          <div
+            className="h-full bg-red-500 transition-[width] duration-300"
+            style={{ width: `${bearPct}%` }}
+          />
         </div>
-        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#09090B] border border-[#D4AF37]/18">
-          <div
-            className="h-full bg-emerald-500/75 transition-all duration-300"
-            style={{ width: `${Math.max(0, Math.min(100, safeNumber(sentiment.bullishSharePct)))}%` }}
-          />
-          <div
-            className="h-full bg-red-500/75 transition-all duration-300"
-            style={{ width: `${Math.max(0, Math.min(100, safeNumber(sentiment.bearishSharePct)))}%` }}
-          />
+        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+          <span className="text-emerald-400 font-medium">Bullish Pressure {bullPct}%</span>
+          <span className="text-red-400 font-medium">Bearish Pressure {bearPct}%</span>
         </div>
       </div>
 
-      {/* Hourly Volatility Metrics Strip */}
-      <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs font-mono tabular-nums">
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
-          <div className="text-[10px] text-zinc-500">24H Net Move</div>
+      {/* 3-Column Metrics Strip */}
+      <div className="grid grid-cols-3 gap-2 font-mono tabular-nums text-xs">
+        <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 px-2.5 py-2 space-y-0.5">
+          <div className="text-[10px] text-zinc-400 truncate">24H Net Move</div>
           <div
-            className={`font-semibold ${
+            className={`font-bold ${
               safeNumber(sentiment.priceChange24hPct) >= 0 ? 'text-emerald-400' : 'text-red-400'
             }`}
           >
@@ -114,19 +131,23 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
-          <div className="text-[10px] text-zinc-500">1H ATR / Avg</div>
-          <div className="text-zinc-200 font-semibold">
-            ${safeFixed(sentiment.latestHourlyAtrUsd)}{' '}
-            <span className="text-[10px] text-zinc-400">({sentiment.volatilityRegime})</span>
+        <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 px-2.5 py-2 space-y-0.5">
+          <div className="text-[10px] text-zinc-400 truncate">1H ATR / Avg</div>
+          <div className="font-bold text-zinc-100">
+            ${safeFixed(sentiment.latestHourlyAtrUsd)}
+            <span className="ml-1 text-[10px] text-[#F5D061] uppercase">
+              {sentiment.volatilityRegime}
+            </span>
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
-          <div className="text-[10px] text-zinc-500">Up / Down Hrs</div>
-          <div className="text-zinc-200 font-semibold">
-            {sentiment.upHours} / {sentiment.downHours}{' '}
-            <span className="text-[10px] text-zinc-500">({sentiment.hoursAnalyzed}h)</span>
+        <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 px-2.5 py-2 space-y-0.5">
+          <div className="flex items-center gap-1 text-[10px] text-zinc-400 truncate">
+            <Clock className="w-3 h-3 text-[#D4AF37] shrink-0" />
+            <span>Up / Down Hrs</span>
+          </div>
+          <div className="font-bold text-zinc-100">
+            {sentiment.upHours} / {sentiment.downHours}
           </div>
         </div>
       </div>

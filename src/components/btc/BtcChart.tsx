@@ -278,7 +278,7 @@ export const BtcChart = memo(function BtcChart({
       layout: {
         background: { type: ColorType.Solid, color: '#0B0C10' },
         textColor: '#A1A1AA',
-        fontFamily: "'Shantell Sans', system-ui, sans-serif",
+        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
         fontSize: 11,
       },
       grid: {
@@ -752,7 +752,7 @@ export const BtcChart = memo(function BtcChart({
   return (
     <div
       className={`relative flex flex-col bg-[#0B0C10] overflow-hidden ${
-        fullHeight ? 'flex-1 h-full border-0 rounded-none' : 'rounded-2xl border border-[#D4AF37]/30 shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)]'
+        fullHeight ? 'flex-1 h-full border-0 rounded-none' : 'rounded-2xl border border-[#D4AF37]/30 '
       }`}
     >
       {/* Compact OHLC Readout & Chart Controls */}

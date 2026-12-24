@@ -1,25 +1,36 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: 'Caveat Brush', 'Shantell Sans', system-ui, sans-serif;
-  --font-sans: 'Shantell Sans', system-ui, sans-serif;
-  --font-mono: 'Shantell Sans', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
   :root {
-    --font-display: 'Caveat Brush', 'Shantell Sans', system-ui, sans-serif;
-    --font-sans: 'Shantell Sans', system-ui, sans-serif;
-    --font-mono: 'Shantell Sans', system-ui, sans-serif;
+    --font-display: 'Space Grotesk', system-ui, sans-serif;
+    --font-sans: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --royal-bg: #040812;
+    --royal-surface: #071124;
+    --royal-surface-deep: #050b18;
+    --royal-gold: #d4af37;
+    --royal-gold-bright: #ffe17d;
+    --royal-gold-deep: #9e7818;
+    --royal-green: #22e55b;
+    --royal-red: #f43f5e;
   }
 
   html,
   body {
-    background-color: #09090B;
-    color: #F4F4F5;
+    background-color: #040812;
+    background-image:
+      radial-gradient(ellipse 90% 45% at 92% 4%, rgba(20, 68, 138, 0.30) 0%, transparent 62%),
+      radial-gradient(ellipse 75% 40% at 8% 35%, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 80% 45% at 88% 82%, rgba(16, 54, 112, 0.24) 0%, transparent 65%);
+    color: #f4f7fc;
     font-family: var(--font-sans);
     font-style: normal;
-    letter-spacing: 0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: contain;
@@ -39,28 +50,19 @@
   }
 
   ::selection {
-    background-color: rgba(212, 175, 55, 0.28);
-    color: #F5D061;
+    background-color: rgba(212, 175, 55, 0.30);
+    color: #ffe28a;
   }
 
   :focus-visible {
-    outline: 1.5px solid rgba(212, 175, 55, 0.65);
+    outline: 1.5px solid rgba(255, 225, 125, 0.72);
     outline-offset: 2px;
   }
 
-  h1 {
+  h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    font-weight: 400;
     font-style: normal;
-    letter-spacing: 0.02em;
     text-wrap: balance;
-  }
-
-  h2, h3, .font-display {
-    font-family: var(--font-sans);
-    font-weight: 700;
-    font-style: normal;
-    letter-spacing: 0.01em;
   }
 
   .font-mono,
@@ -68,27 +70,46 @@
     font-family: var(--font-mono);
     font-style: normal;
     font-variant-numeric: tabular-nums;
-    letter-spacing: 0.01em;
   }
 }
 
-/* Custom sleek dark scrollbar */
+/* =====================================================================
+   Midnight Sky Blue Theme Surface (GPU-friendly, 60fps)
+   ===================================================================== */
+
+.royal-card {
+  background:
+    radial-gradient(ellipse 65% 55% at 100% 0%, rgba(28, 86, 168, 0.24) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 40% at 100% 100%, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
+    linear-gradient(155deg, #0b1830 0%, #071022 54%, #050a15 100%);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  box-shadow: inset 0 1px 0 rgba(148, 197, 255, 0.10);
+  contain: layout style;
+}
+
+/* Smooth scrolling optimization for long signal/news lists */
+.perf-list-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 96px;
+}
+
+/* Hardware-accelerated scrollbar */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090B;
+  background: #040812;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272A;
+  background: #1a2d4f;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #D4AF37;
+  background: #d4af37;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -98,3 +119,4 @@
     transition-duration: 0.01ms !important;
   }
 }
+

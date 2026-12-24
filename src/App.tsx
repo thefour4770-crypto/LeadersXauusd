@@ -194,17 +194,20 @@ const HeaderPriceStatus = memo(function HeaderPriceStatus() {
     quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
 
   return (
-    <div className="flex items-center gap-2.5 text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
+    <div className="flex items-center gap-2 text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
       {quote && quote.freshness !== 'UNAVAILABLE' && validPrice != null ? (
         <>
           <SmoothedPriceText
             value={validPrice}
             flashOnMove
-            className="font-semibold transition-colors duration-200"
+            neutralClassName="text-zinc-100"
+            upClassName="text-emerald-400"
+            downClassName="text-red-400"
+            className="text-xs sm:text-[13px] font-semibold leading-none transition-colors duration-150"
           />
           <span className="text-zinc-600">·</span>
           <span
-            className={`inline-flex items-center gap-1.5 font-semibold ${
+            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider ${
               quote.freshness === 'LIVE' ? 'text-emerald-400' : 'text-amber-400'
             }`}
           >
@@ -215,7 +218,7 @@ const HeaderPriceStatus = memo(function HeaderPriceStatus() {
           </span>
         </>
       ) : (
-        <span className="text-red-400 font-semibold">DATA UNAVAILABLE</span>
+        <span className="text-red-400 font-semibold text-[11px]">UNAVAILABLE</span>
       )}
     </div>
   );
@@ -227,17 +230,20 @@ const BtcHeaderPriceStatus = memo(function BtcHeaderPriceStatus() {
     quote && quote.freshness !== 'UNAVAILABLE' && quote.mid > 0 ? quote.mid : null;
 
   return (
-    <div className="flex items-center gap-2.5 text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
+    <div className="flex items-center gap-2 text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
       {quote && quote.freshness !== 'UNAVAILABLE' && validPrice != null ? (
         <>
           <BtcSmoothedPriceText
             value={validPrice}
             flashOnMove
-            className="font-semibold transition-colors duration-200"
+            neutralClassName="text-zinc-100"
+            upClassName="text-emerald-400"
+            downClassName="text-red-400"
+            className="text-xs sm:text-[13px] font-semibold leading-none transition-colors duration-150"
           />
           <span className="text-zinc-600">·</span>
           <span
-            className={`inline-flex items-center gap-1.5 font-semibold ${
+            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider ${
               quote.freshness === 'LIVE' ? 'text-emerald-400' : 'text-amber-400'
             }`}
           >
@@ -248,7 +254,7 @@ const BtcHeaderPriceStatus = memo(function BtcHeaderPriceStatus() {
           </span>
         </>
       ) : (
-        <span className="text-red-400 font-semibold">DATA UNAVAILABLE</span>
+        <span className="text-red-400 font-semibold text-[11px]">UNAVAILABLE</span>
       )}
     </div>
   );
@@ -1304,12 +1310,12 @@ export default function App() {
   return (
     <div
       className={`min-h-screen flex flex-col ${
-        activeTab === 'PROFILE' ? 'bg-[#F5EEDB] text-[#09090B]' : 'bg-[#09090B] text-[#F4F4F5]'
+        activeTab === 'PROFILE' ? 'bg-[#F5EEDB] text-[#09090B]' : 'bg-transparent text-[#F4F7FC]'
       }`}
     >
-      {/* Compact Sticky Top Bar (52px) */}
-      <header className="sticky top-0 z-30 h-[52px] bg-[#09090B]/[0.98] border-b border-[#D4AF37]/30">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+      {/* Compact Sticky Top Bar (54px) */}
+      <header className="sticky top-0 z-30 h-[54px] bg-[#040915]/[0.97] border-b border-[#D4AF37]/40">
+        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2">
           <div ref={marketMenuContainerRef} className="relative flex items-center shrink-0">
             <button
               type="button"
@@ -1319,11 +1325,7 @@ export default function App() {
               aria-label={`Switch market asset (current: LEADERS ${activeMarket})`}
               className="min-h-[44px] pr-2 -ml-1 pl-1 rounded-xl flex items-center gap-2 whitespace-nowrap hover:bg-white/[0.04] transition-colors cursor-pointer"
             >
-              <span
-                className={`w-7 h-7 rounded-full bg-black overflow-hidden flex items-center justify-center shrink-0 ${
-                  activeMarket === 'BTCUSD' ? '' : 'border border-[#D4AF37]/30'
-                }`}
-              >
+              <span className="w-7 h-7 rounded-full bg-black overflow-hidden flex items-center justify-center shrink-0">
                 <img
                   src={
                     activeMarket === 'BTCUSD'
@@ -1338,12 +1340,12 @@ export default function App() {
                   }
                 />
               </span>
-              <span className="font-display font-bold tracking-tight text-base sm:text-lg">
-                <span className="text-zinc-100">LEADERS</span>{' '}
-                <span className="text-[#D4AF37]">{activeMarket}</span>
+              <span className="text-sm sm:text-base font-display font-bold tracking-tight whitespace-nowrap">
+                <span className="text-white">LEADERS</span>{' '}
+                <span className="text-[#F5D061]">{activeMarket}</span>
               </span>
               <ChevronDown
-                className={`w-4 h-4 text-[#D4AF37] transition-transform duration-150 shrink-0 ${
+                className={`w-4 h-4 text-[#F5D061] transition-transform duration-150 shrink-0 ${
                   marketMenuOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -1353,7 +1355,7 @@ export default function App() {
               <div
                 role="menu"
                 aria-label="Select Market"
-                className="absolute left-0 top-[50px] z-50 w-68 rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.85)] p-1.5 space-y-1"
+                className="absolute left-0 top-[52px] z-50 w-68 rounded-2xl royal-card p-1.5 space-y-1 shadow-[0_18px_40px_-10px_rgba(0,0,0,0.92)]"
               >
                 <button
                   type="button"
@@ -1441,15 +1443,15 @@ export default function App() {
       {bannerAlert && !(isNewsPaused && bannerAlert.kind === 'NEW') && (
         <div className="fixed top-[58px] left-3 right-3 sm:left-6 sm:right-6 z-50 pointer-events-none">
           <div
-            className={`pointer-events-auto max-w-2xl mx-auto rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85)] ${
+            className={`pointer-events-auto max-w-2xl mx-auto rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-[0_16px_36px_-10px_rgba(0,0,0,0.92)] ${
               bannerAlert.kind === 'TEST'
-                ? 'border-[#D4AF37]/45 bg-[#14120B]/95 text-[#F5D061]'
+                ? 'border-[#F5D061]/55 bg-[#0A162C] text-[#FFE28A]'
                 : bannerAlert.kind === 'AMBIGUOUS'
-                ? 'border-amber-500/35 bg-[#1A160B]/95 text-amber-300'
+                ? 'border-amber-500/45 bg-[#19150A] text-amber-300'
                 : bannerAlert.kind === 'TP_HIT' ||
                   (bannerAlert.kind === 'NEW' && bannerAlert.entry?.direction === 'BUY')
-                ? 'border-emerald-500/35 bg-[#0D1A15]/95 text-emerald-300'
-                : 'border-red-500/35 bg-[#1B0E10]/95 text-red-300'
+                ? 'border-emerald-500/45 bg-[#071A15] text-emerald-300'
+                : 'border-rose-500/45 bg-[#1C0B10] text-rose-300'
             }`}
           >
             <div className="flex items-start sm:items-center gap-2 text-xs font-mono min-w-0 flex-1">
@@ -1624,20 +1626,20 @@ export default function App() {
       {/* Bottom Navigation — Trade | News | Sure | Signal | Profile */}
       <nav
         aria-label="Primary Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#0B0C10]/[0.98] border-t border-[#D4AF37]/30 pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#040915]/[0.98] border-t border-[#D4AF37]/25 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-xl mx-auto h-full grid grid-cols-5 items-center px-1">
+        <div className="max-w-xl mx-auto h-full grid grid-cols-5 items-center px-1.5 gap-0.5">
           <button
             type="button"
             onClick={() => setActiveTab('TRADE')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+            className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
               activeTab === 'TRADE'
                 ? 'text-[#F5D061]'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <CandlestickChart className="w-[18px] h-[18px]" />
-            <span className="text-[10px] sm:text-[11px] font-display font-semibold tracking-wide whitespace-nowrap">
+            <span className="text-[10px] font-medium tracking-wide whitespace-nowrap">
               Trade
             </span>
           </button>
@@ -1646,7 +1648,7 @@ export default function App() {
             type="button"
             onClick={() => setActiveTab('NEWS')}
             aria-label="Economic News Calendar"
-            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+            className={`relative min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
               activeTab === 'NEWS'
                 ? 'text-[#F5D061]'
                 : isNewsPaused || effectiveNewsProtection?.warningActive
@@ -1658,12 +1660,12 @@ export default function App() {
               <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-red-500 animate-pulse" />
             )}
             <Newspaper className="w-[18px] h-[18px]" />
-            <span className="text-[10px] sm:text-[11px] font-display font-semibold tracking-wide whitespace-nowrap">
+            <span className="text-[10px] font-medium tracking-wide whitespace-nowrap">
               News
             </span>
           </button>
 
-          <div className="h-full flex items-center justify-center px-1">
+          <div className="h-full flex items-center justify-center px-0.5">
             <button
               type="button"
               onClick={() => {
@@ -1677,33 +1679,20 @@ export default function App() {
                 }
               }}
               aria-label="Sure Signal Auto Scanner"
-              className={`relative w-full h-[46px] px-1.5 rounded-xl border flex flex-col items-center justify-center gap-[3px] transition-all cursor-pointer overflow-hidden ${
+              className={`relative w-full h-[46px] px-1.5 rounded-xl flex flex-col items-center justify-center gap-[2px] border transition-colors cursor-pointer overflow-hidden ${
                 isNewsPaused
-                  ? 'border-red-400/75 bg-gradient-to-b from-red-600/30 via-red-900/45 to-[#16080A] text-red-100 shadow-[inset_0_1px_0_rgba(252,165,165,0.28),0_4px_16px_-5px_rgba(239,68,68,0.5)]'
+                  ? 'border-red-400/75 bg-gradient-to-b from-red-600/30 via-red-950/80 to-[#14060A] text-red-100'
                   : activeTradeLocked && navSureMarketState === 'SURE_BUY'
-                  ? 'border-emerald-400/75 bg-gradient-to-b from-emerald-500/30 via-emerald-900/45 to-[#06140F] text-emerald-100 shadow-[inset_0_1px_0_rgba(110,231,183,0.28),0_4px_16px_-5px_rgba(16,185,129,0.5)]'
+                  ? 'border-emerald-400/75 bg-gradient-to-b from-emerald-500/30 via-emerald-950/80 to-[#04140F] text-emerald-100'
                   : activeTradeLocked && navSureMarketState === 'SURE_SELL'
-                  ? 'border-red-400/75 bg-gradient-to-b from-red-500/30 via-red-900/45 to-[#16080A] text-red-100 shadow-[inset_0_1px_0_rgba(252,165,165,0.28),0_4px_16px_-5px_rgba(239,68,68,0.5)]'
+                  ? 'border-red-400/75 bg-gradient-to-b from-red-500/30 via-red-950/80 to-[#14060A] text-red-100'
                   : activeTab === 'SURE'
-                  ? 'border-[#FFE699]/85 bg-gradient-to-b from-[#F8D978] via-[#D4AF37] to-[#9B7516] text-[#09090B] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_18px_-4px_rgba(212,175,55,0.65)]'
-                  : 'border-[#D4AF37]/45 bg-gradient-to-b from-[#1E1A11] via-[#12100B] to-[#08090C] text-[#F5D061] hover:border-[#F5D061]/75 hover:from-[#262015] shadow-[inset_0_1px_0_rgba(245,208,97,0.22),0_4px_14px_-6px_rgba(212,175,55,0.32)]'
+                  ? 'border-[#FFE28A] bg-gradient-to-b from-[#FFF0A8] via-[#E5C158] to-[#C29724] text-[#09090B] shadow-[0_0_20px_-2px_rgba(245,208,97,0.7),inset_0_1px_0_rgba(255,255,255,0.6)]'
+                  : 'border-[#D4AF37]/55 bg-gradient-to-b from-[#1E1A11] via-[#0F131D] to-[#060911] text-[#F5D061] shadow-[inset_0_1px_0_rgba(245,208,97,0.28)]'
               }`}
             >
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-[2px] rounded-[9px] border ${
-                  activeTab === 'SURE' &&
-                  !isNewsPaused &&
-                  !(
-                    activeTradeLocked &&
-                    (navSureMarketState === 'SURE_BUY' || navSureMarketState === 'SURE_SELL')
-                  )
-                    ? 'border-[#09090B]/15'
-                    : 'border-white/[0.06]'
-                }`}
-              />
               {currentUnreadSureAlert && !isNewsPaused && (
-                <span className="absolute top-1 right-1.5 z-10 w-2 h-2 rounded-full bg-[#F5D061] ring-2 ring-[#09090B] animate-pulse" />
+                <span className="absolute top-1 right-1.5 z-10 w-2 h-2 rounded-full bg-[#FFE28A] ring-2 ring-[#040915] animate-pulse" />
               )}
               <SureIconBadge
                 variant="nav"
@@ -1719,7 +1708,7 @@ export default function App() {
                 }
               />
               <span
-                className={`relative z-[1] text-[9.5px] leading-none font-display font-extrabold tracking-[0.12em] uppercase whitespace-nowrap ${
+                className={`relative z-[1] text-[10px] leading-none font-display font-bold tracking-[0.08em] uppercase whitespace-nowrap ${
                   activeTab === 'SURE' &&
                   !isNewsPaused &&
                   !(
@@ -1733,9 +1722,9 @@ export default function App() {
                 {isNewsPaused
                   ? 'NO TRADE'
                   : activeTradeLocked && navSureMarketState === 'SURE_BUY'
-                  ? 'SURE BUY'
+                  ? 'BUY'
                   : activeTradeLocked && navSureMarketState === 'SURE_SELL'
-                  ? 'SURE SELL'
+                  ? 'SELL'
                   : 'SURE'}
               </span>
             </button>
@@ -1744,14 +1733,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('SIGNALS')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+            className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
               activeTab === 'SIGNALS'
                 ? 'text-[#F5D061]'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <FileText className="w-[18px] h-[18px]" />
-            <span className="text-[10px] sm:text-[11px] font-display font-semibold tracking-wide whitespace-nowrap">
+            <span className="text-[10px] font-medium tracking-wide whitespace-nowrap">
               Signal{currentReportsCount > 0 ? ` (${currentReportsCount})` : ''}
             </span>
           </button>
@@ -1759,14 +1748,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('PROFILE')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+            className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
               activeTab === 'PROFILE'
                 ? 'text-[#F5D061]'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <User className="w-[18px] h-[18px]" />
-            <span className="text-[10px] sm:text-[11px] font-display font-semibold tracking-wide whitespace-nowrap">
+            <span className="text-[10px] font-medium tracking-wide whitespace-nowrap">
               Profile
             </span>
           </button>

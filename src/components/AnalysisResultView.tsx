@@ -151,7 +151,7 @@ export function AnalysisResultView({
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] px-3 rounded-xl bg-[#121318] border border-[#D4AF37]/30 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2 hover:border-[#D4AF37]/55 hover:text-[#F5D061] transition-colors"
+          className="min-h-[44px] px-3 rounded-xl bg-[#081226] border border-[#D4AF37]/30 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2 hover:border-[#D4AF37]/55 hover:text-[#F5D061] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{backLabel}</span>
@@ -199,7 +199,7 @@ export function AnalysisResultView({
                 {displayAction}
               </h1>
               {strat && (
-                <span className="px-2.5 py-1 rounded-lg border border-[#D4AF37]/30 bg-[#0D0E12]/90 text-xs font-mono font-bold text-[#F5D061]">
+                <span className="px-2.5 py-1 rounded-lg border border-[#D4AF37]/30 bg-[#050c1a]/90 text-xs font-mono font-bold text-[#F5D061]">
                   {strat.totalScore}/100 · {strat.scoreCategory}
                 </span>
               )}
@@ -228,7 +228,7 @@ export function AnalysisResultView({
         </div>
 
         {/* Signal Confidence & Multi-Timeframe Indicator Agreement Meter */}
-        <div className="rounded-xl border border-[#D4AF37]/20 bg-[#0D0E12]/90 p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-[#D4AF37]/20 bg-[#050c1a]/90 p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-zinc-200">Signal Confidence</span>
@@ -304,7 +304,7 @@ export function AnalysisResultView({
       </section>
 
       {/* Educational Notice */}
-      <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 flex items-start gap-3">
+      <div className="rounded-2xl royal-card px-4 py-3 flex items-start gap-3">
         <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
         <p className="text-xs text-zinc-300 leading-relaxed">
           BUY, SELL, and HOLD are educational market-condition classifications computed strictly from historical price and indicator math. Calculated SL/TP reference levels are derived from ATR volatility and swing structure, not personalized financial advice.
@@ -313,7 +313,7 @@ export function AnalysisResultView({
 
       {/* Calculated SL & Single TP Reference Levels (ONE Take Profit Only) */}
       {report.tradeLevels ? (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl royal-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-display font-semibold text-[#F5D061]">
               Entry, Stop Loss & Single Take Profit ({displayAction})
@@ -324,7 +324,7 @@ export function AnalysisResultView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="text-[11px] text-zinc-400">Entry Price</div>
               <div className="text-base font-bold text-zinc-100">
                 ${safeFixed(report.tradeLevels.referencePrice)}
@@ -332,7 +332,7 @@ export function AnalysisResultView({
               <div className="text-[10px] text-zinc-500">Spot XAU/USD at generation</div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-red-500/28 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-red-500/28 p-3 space-y-1">
               <div className="text-[11px] text-red-400 font-semibold">Stop Loss (SL)</div>
               <div className="text-base font-bold text-red-400">
                 ${safeFixed(report.tradeLevels.stopLoss)}
@@ -342,7 +342,7 @@ export function AnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/28 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-emerald-500/28 p-3 space-y-1">
               <div className="text-[11px] text-emerald-400 font-semibold">Take Profit (TP)</div>
               <div className="text-base font-bold text-emerald-400">
                 ${safeFixed(report.tradeLevels.takeProfit1)}
@@ -360,7 +360,7 @@ export function AnalysisResultView({
           </p>
         </section>
       ) : (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-1.5">
+        <section className="rounded-2xl royal-card p-4 space-y-1.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Entry, SL & Single TP Withheld ({displayAction})
           </h2>
@@ -372,7 +372,7 @@ export function AnalysisResultView({
 
       {/* 100-Point Setup Score + 1H / 15M / 5M / 1M Strict Multi-Timeframe Pipeline */}
       {strat && (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-4">
+        <section className="rounded-2xl royal-card p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-display font-semibold text-[#F5D061]">
@@ -389,7 +389,7 @@ export function AnalysisResultView({
 
           {/* 4-Timeframe Role Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">1H · Major Market Trend</span>
                 <span className={strat.trend1H.bias === 'BULLISH' ? 'text-emerald-400' : strat.trend1H.bias === 'BEARISH' ? 'text-red-400' : 'text-[#F5D061]'}>
@@ -402,7 +402,7 @@ export function AnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">15M · Market Structure</span>
                 <span className={strat.structure15M.agreesWith1H ? 'text-emerald-400' : 'text-amber-400'}>
@@ -415,7 +415,7 @@ export function AnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">5M · Entry Setup</span>
                 <span className={strat.setup5M.setupComplete ? 'text-emerald-400' : 'text-amber-400'}>
@@ -428,7 +428,7 @@ export function AnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">1M · Final Closed Confirmation</span>
                 <span className={strat.confirmation1M.confirmed ? 'text-emerald-400' : 'text-amber-400'}>
@@ -445,7 +445,7 @@ export function AnalysisResultView({
           {/* 7 Score Breakdown Bars */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {strat.scoreBreakdown.map((item) => (
-              <div key={item.category} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-1">
+              <div key={item.category} className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5 space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-mono">
                   <span className="text-zinc-300 truncate">{item.category}</span>
                   <span className={item.passed ? 'text-emerald-400 font-bold' : 'text-zinc-300 font-bold'}>
@@ -470,7 +470,7 @@ export function AnalysisResultView({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-[11px] font-mono">
                 {strat.all11Indicators.map((ind) => (
-                  <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-0.5">
+                  <div key={ind.id} className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5 space-y-0.5">
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-zinc-300 font-semibold truncate">{ind.name}</span>
                       <span
@@ -496,7 +496,7 @@ export function AnalysisResultView({
 
       {/* Anti-Fake-Signal Filter Gates */}
       {report.signalQualityChecks && report.signalQualityChecks.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl royal-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
@@ -546,7 +546,7 @@ export function AnalysisResultView({
       {/* Combined Summary Grid (2-col on desktop) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Methodology & Short vs Long Horizon */}
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+        <section className="rounded-2xl royal-card p-4 space-y-3.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Combined Multi-Timeframe Synthesis
           </h2>
@@ -566,7 +566,7 @@ export function AnalysisResultView({
         </section>
 
         {/* Reasons, Agreements, Conflicts */}
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+        <section className="rounded-2xl royal-card p-4 space-y-3.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Reasons, Agreements & Disagreements
           </h2>
@@ -612,12 +612,12 @@ export function AnalysisResultView({
 
       {/* Support & Resistance + Uncertainty */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl royal-card p-4 space-y-3">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Calculated Support & Resistance Levels
           </h2>
           <div className="grid grid-cols-2 gap-3 font-mono tabular-nums">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1.5">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1.5">
               <div className="text-[11px] text-emerald-400 font-semibold">Calculated Support</div>
               {report.supportLevels.length > 0 ? (
                 report.supportLevels.map((lvl) => (
@@ -629,7 +629,7 @@ export function AnalysisResultView({
                 <div className="text-xs text-zinc-500">None detected in lookback</div>
               )}
             </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1.5">
+            <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1.5">
               <div className="text-[11px] text-red-400 font-semibold">Calculated Resistance</div>
               {report.resistanceLevels.length > 0 ? (
                 report.resistanceLevels.map((lvl) => (
@@ -647,7 +647,7 @@ export function AnalysisResultView({
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
+        <section className="rounded-2xl royal-card p-4 space-y-2.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Uncertainty & Risk Context
           </h2>
@@ -682,7 +682,7 @@ export function AnalysisResultView({
             return (
               <div
                 key={tf.timeframe}
-                className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden"
+                className="rounded-2xl royal-card overflow-hidden"
               >
                 <button
                   type="button"

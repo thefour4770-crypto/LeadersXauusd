@@ -335,7 +335,7 @@ export const SureSignalsView = memo(function SureSignalsView({
   return (
     <div className="space-y-4 pb-6">
       {/* Automatic Scanner Status Header — Zero Manual Scan Buttons */}
-      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+      <section className="rounded-2xl royal-card p-4 space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
@@ -419,7 +419,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                 type="button"
                 onClick={() => void handleTestPhoneAlert()}
                 disabled={testingAlert}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/35 text-xs font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#0d1c38] border border-[#D4AF37]/35 text-xs font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
               >
                 {testingAlert ? 'Testing...' : 'Test Alert'}
               </button>
@@ -593,7 +593,7 @@ export const SureSignalsView = memo(function SureSignalsView({
           )}
         </section>
       ) : loading && !sureStatus ? (
-        <div className="h-44 rounded-2xl border border-[#D4AF37]/30 bg-[#121318] animate-pulse" />
+        <div className="h-44 rounded-2xl border border-[#D4AF37]/30 bg-[#081226] animate-pulse" />
       ) : spotlight ? (
         <section
           className={`rounded-2xl border p-5 space-y-4 ${
@@ -668,7 +668,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                 className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   downloadedId === spotlight.id
                     ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                    : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                    : 'border-[#D4AF37]/30 bg-[#0d1c38] text-[#F5D061] hover:bg-[#D4AF37]/15'
                 }`}
               >
                 {downloadedId === spotlight.id ? (
@@ -707,7 +707,7 @@ export const SureSignalsView = memo(function SureSignalsView({
           {spotlight.tradeLevels && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
-                <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
+                <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-3 space-y-1">
                   <div className="text-[11px] text-zinc-400">Entry Price</div>
                   <div className="text-base font-bold text-zinc-100">
                     ${safeFixed(spotlight.tradeLevels.referencePrice)}
@@ -717,7 +717,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                   </div>
                 </div>
                 <div
-                  className={`rounded-xl bg-[#0D0E12] border p-3 space-y-1 ${
+                  className={`rounded-xl bg-[#050c1a] border p-3 space-y-1 ${
                     spotlightStatus === 'SL_HIT'
                       ? 'border-red-400 bg-red-500/15'
                       : spotlight.breakevenSlMoved
@@ -755,7 +755,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                   </div>
                 </div>
                 <div
-                  className={`rounded-xl bg-[#0D0E12] border p-3 space-y-1 ${
+                  className={`rounded-xl bg-[#050c1a] border p-3 space-y-1 ${
                     spotlightStatus === 'TP_HIT'
                       ? 'border-emerald-400 bg-emerald-500/15'
                       : 'border-emerald-500/32'
@@ -779,7 +779,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                   className={`rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono ${
                     spotlight.partialTpHit
                       ? 'border-emerald-400/45 bg-emerald-500/10 text-emerald-300'
-                      : 'border-[#D4AF37]/25 bg-[#0D0E12] text-zinc-300'
+                      : 'border-[#D4AF37]/25 bg-[#050c1a] text-zinc-300'
                   }`}
                 >
                   <span className="font-semibold">
@@ -804,7 +804,7 @@ export const SureSignalsView = memo(function SureSignalsView({
           )}
         </section>
       ) : (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-5 space-y-2.5">
+        <section className="rounded-2xl royal-card p-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 ${
@@ -840,7 +840,7 @@ export const SureSignalsView = memo(function SureSignalsView({
       )}
 
       {/* Real SURE Performance Statistics Card (Excluding ACTIVE & AMBIGUOUS from Win Rate) */}
-      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+      <section className="rounded-2xl royal-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             SURE Signal Performance Statistics
@@ -850,29 +850,29 @@ export const SureSignalsView = memo(function SureSignalsView({
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-xs">
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-500">Completed</div>
             <div className="text-sm font-bold text-zinc-100">{stats.totalSignals}</div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-emerald-500/20 p-2.5">
             <div className="text-[10px] text-emerald-400">TP Hits</div>
             <div className="text-sm font-bold text-emerald-400">{stats.tpHits}</div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-red-500/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-red-500/20 p-2.5">
             <div className="text-[10px] text-red-400">SL Hits</div>
             <div className="text-sm font-bold text-red-400">{stats.slHits}</div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-amber-500/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-amber-500/20 p-2.5">
             <div className="text-[10px] text-amber-300">Ambiguous</div>
             <div className="text-sm font-bold text-amber-300">{stats.ambiguousOutcomes}</div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Win Rate</div>
             <div className="text-sm font-bold text-[#F5D061]">
               {stats.winRatePct != null ? `${stats.winRatePct}%` : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Net PnL</div>
             <div
               className={`text-sm font-bold ${
@@ -888,13 +888,13 @@ export const SureSignalsView = memo(function SureSignalsView({
                 : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Avg R:R</div>
             <div className="text-sm font-bold text-zinc-100">
               {stats.avgRiskReward != null ? `1 : ${safeFixed(stats.avgRiskReward)}` : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
+          <div className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Avg Duration</div>
             <div className="text-sm font-bold text-zinc-100">
               {formattedAvgDuration}
@@ -905,7 +905,7 @@ export const SureSignalsView = memo(function SureSignalsView({
 
       {/* Mandatory Strict SURE Gates */}
       {!isNewsPaused && checks.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl royal-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -954,7 +954,7 @@ export const SureSignalsView = memo(function SureSignalsView({
 
       {/* Latest Live 11 Indicators Snapshot inside SURE */}
       {!isNewsPaused && !isFeedUnavailable && evalData && evalData.all11Indicators.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
+        <section className="rounded-2xl royal-card p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-display font-semibold text-[#F5D061]">
               Live 11-Indicator Scanner Telemetry (5M Closed Snapshot)
@@ -969,7 +969,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                 ([k]) => k !== 'ClusterWeight'
               );
               return (
-                <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-1 min-w-0">
+                <div key={ind.id} className="rounded-xl bg-[#050c1a] border border-[#D4AF37]/20 p-2.5 space-y-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-zinc-300 font-semibold truncate">{ind.name}</span>
                     <span
@@ -1009,7 +1009,7 @@ export const SureSignalsView = memo(function SureSignalsView({
         </div>
 
         {formattedHistoryItems.length === 0 ? (
-          <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-6 text-center text-xs text-zinc-400">
+          <div className="rounded-2xl royal-card p-6 text-center text-xs text-zinc-400">
             No SURE signals recorded yet. Confirmed high-quality setups (≥ 78/100) and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically.
           </div>
         ) : (
@@ -1025,7 +1025,7 @@ export const SureSignalsView = memo(function SureSignalsView({
               }) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-3.5 flex items-center justify-between gap-3"
+                  className="perf-list-item rounded-2xl royal-card p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1105,7 +1105,7 @@ export const SureSignalsView = memo(function SureSignalsView({
                       className={`min-h-[40px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                         downloadedId === item.id
                           ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
-                          : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                          : 'border-[#D4AF37]/30 bg-[#0d1c38] text-[#F5D061] hover:bg-[#D4AF37]/15'
                       }`}
                     >
                       {downloadedId === item.id ? (

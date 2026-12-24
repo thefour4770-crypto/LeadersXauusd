@@ -16,12 +16,12 @@ export function JpgPreviewModal({ rendered, onClose }: JpgPreviewModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#02050c]/88 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Exported Report Image Preview"
     >
-      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121318] border border-[#D4AF37]/30 overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#081226] border border-[#D4AF37]/30 overflow-hidden">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#D4AF37]/20">
           <div className="min-w-0">

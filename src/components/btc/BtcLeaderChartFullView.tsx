@@ -123,7 +123,7 @@ export const BtcLeaderChartFullView = memo(function BtcLeaderChartFullView({
       aria-label="Leader BTCUSD Chart View Only"
     >
       {/* Compact Live Price Bar */}
-      <header className="shrink-0 bg-[#0D0E12] border-b border-[#D4AF37]/20 px-3 sm:px-5 py-2.5 space-y-2">
+      <header className="shrink-0 bg-[#050c1a] border-b border-[#D4AF37]/20 px-3 sm:px-5 py-2.5 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <BtcLeaderHeaderPrice
             lastCandleClose={lastCandleClose}
@@ -134,7 +134,7 @@ export const BtcLeaderChartFullView = memo(function BtcLeaderChartFullView({
             type="button"
             onClick={onClose}
             aria-label="Exit Leader Chart View Only"
-            className="min-h-[44px] px-3 rounded-xl bg-[#181A20] border border-[#D4AF37]/30 text-zinc-200 hover:border-[#D4AF37]/55 hover:text-[#F5D061] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+            className="min-h-[44px] px-3 rounded-xl bg-[#0d1c38] border border-[#D4AF37]/30 text-zinc-200 hover:border-[#D4AF37]/55 hover:text-[#F5D061] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
             <span className="hidden sm:inline">Close</span>
@@ -153,7 +153,7 @@ export const BtcLeaderChartFullView = memo(function BtcLeaderChartFullView({
                 className={`min-h-[36px] px-3 rounded-lg text-xs font-mono font-semibold transition-colors whitespace-nowrap shrink-0 border ${
                   active
                     ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09090B]'
-                    : 'bg-[#181A20] border-[#D4AF37]/14 text-zinc-400 hover:border-[#D4AF37]/55 hover:text-zinc-100'
+                    : 'bg-[#0d1c38] border-[#D4AF37]/14 text-zinc-400 hover:border-[#D4AF37]/55 hover:text-zinc-100'
                 }`}
               >
                 {tf}

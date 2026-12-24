@@ -120,88 +120,96 @@ const BtcTradeLivePriceStrip = memo(function BtcTradeLivePriceStrip({
   }, [latestDataTs]);
 
   return (
-    <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-            <span className="font-semibold text-[#F5D061]">BTC/USD</span>
-            <span>·</span>
-            <span>Spot Bitcoin / US Dollar · 24/7</span>
-            <span>·</span>
-            <span
-              className={`inline-flex items-center gap-1.5 font-semibold ${
-                freshnessLabel === 'LIVE'
-                  ? 'text-emerald-400'
-                  : freshnessLabel === 'UNAVAILABLE'
-                  ? 'text-red-400'
-                  : 'text-amber-400'
-              }`}
-            >
-              {freshnessLabel === 'LIVE' && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              )}
-              {freshnessLabel === 'UNAVAILABLE' ? 'DATA UNAVAILABLE' : freshnessLabel}
-            </span>
-          </div>
-
-          {rawDisplayPrice != null ? (
-            <div className="flex items-baseline gap-3">
-              <BtcSmoothedPriceText
-                value={rawDisplayPrice}
-                enabled={enabled}
-                flashOnMove
-                className="text-3xl sm:text-4xl font-mono font-bold tabular-nums tracking-tight transition-colors duration-200"
-              />
-              {quote?.changeAbs != null && quote?.changePct != null && (
-                <span
-                  className={`text-xs font-mono font-semibold tabular-nums ${
-                    quote.changeAbs >= 0 ? 'text-emerald-400' : 'text-red-400'
-                  }`}
-                >
-                  {quote.changeAbs >= 0 ? '+' : ''}
-                  {safeFixed(quote.changeAbs)} ({quote.changePct >= 0 ? '+' : ''}
-                  {safeFixed(quote.changePct)}%)
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-red-400 text-sm font-semibold py-1">
-              <AlertCircle className="w-4 h-4" />
-              <span>DATA UNAVAILABLE — Cannot display BTC/USD spot price</span>
-            </div>
-          )}
+    <section className="royal-card rounded-2xl p-4 sm:p-5 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-display font-bold text-sm tracking-wide text-[#F5D061]">
+            BTC/USD
+          </span>
+          <span className="text-zinc-500">·</span>
+          <span className="text-zinc-300">Spot Bitcoin / US Dollar · 24/7</span>
+          <span className="text-zinc-600">·</span>
+          <span
+            className={`inline-flex items-center gap-1.5 font-semibold ${
+              freshnessLabel === 'LIVE'
+                ? 'text-emerald-400'
+                : freshnessLabel === 'UNAVAILABLE'
+                ? 'text-red-400'
+                : 'text-amber-400'
+            }`}
+          >
+            {freshnessLabel === 'LIVE' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+            {freshnessLabel === 'UNAVAILABLE' ? 'DATA UNAVAILABLE' : freshnessLabel}
+          </span>
         </div>
 
-        <div className="flex flex-col sm:items-end gap-1 text-xs font-mono tabular-nums text-zinc-400">
-          {quote && quote.freshness !== 'UNAVAILABLE' && (
-            <div>
-              Bid <span className="text-zinc-200">${safeFixed(quote.bid)}</span> · Ask{' '}
-              <span className="text-zinc-200">${safeFixed(quote.ask)}</span> · Spread{' '}
-              <span className="text-zinc-200">${safeFixed(quote.spread)}</span>
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <span>
-              {formattedUpdatedTime
-                ? `Updated ${formattedUpdatedTime}`
-                : quoteError || 'Awaiting feed'}
-            </span>
-            <button
-              type="button"
-              onClick={onRefreshAll}
-              aria-label="Refresh BTC/USD quote"
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-[#F5D061] hover:bg-white/5 transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={onRefreshAll}
+          aria-label="Refresh BTC/USD quote"
+          className="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 hover:text-[#F5D061] transition-colors cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <span className="tabular-nums">
+            {formattedUpdatedTime
+              ? `Updated ${formattedUpdatedTime}`
+              : quoteError || 'Awaiting feed'}
+          </span>
+        </button>
       </div>
 
+      {rawDisplayPrice != null ? (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums">
+          <BtcSmoothedPriceText
+            value={rawDisplayPrice}
+            flashOnMove
+            neutralClassName="text-zinc-100"
+            upClassName="text-emerald-400"
+            downClassName="text-red-400"
+            className="text-4xl sm:text-5xl font-bold leading-none transition-colors duration-200"
+          />
+          {quote?.changeAbs != null && quote?.changePct != null && (
+            <span
+              className={`text-sm font-semibold ${
+                quote.changeAbs >= 0 ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            >
+              {quote.changeAbs >= 0 ? '+' : ''}
+              {safeFixed(quote.changeAbs)} ({quote.changePct >= 0 ? '+' : ''}
+              {safeFixed(quote.changePct)}%)
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-red-400 text-sm font-semibold py-2">
+          <AlertCircle className="w-4 h-4" />
+          <span>DATA UNAVAILABLE — Cannot display BTC/USD spot price</span>
+        </div>
+      )}
+
+      {quote && quote.freshness !== 'UNAVAILABLE' && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-zinc-400">
+          <span>
+            Bid <span className="text-zinc-100 font-semibold">${safeFixed(quote.bid)}</span>
+          </span>
+          <span>
+            Ask <span className="text-zinc-100 font-semibold">${safeFixed(quote.ask)}</span>
+          </span>
+          <span>
+            Spread <span className="text-[#F5D061] font-semibold">${safeFixed(quote.spread)}</span>
+          </span>
+        </div>
+      )}
+
       {dataset && (
-        <div className="mt-2.5 pt-2.5 border-t border-[#D4AF37]/20 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500">
-          <span>Candles: {dataset.candleSource}</span>
-          <span>{dataset.volumeNote}</span>
+        <div className="pt-2 border-t border-[#D4AF37]/20 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-zinc-400">
+          <div className="inline-flex items-center gap-1.5 min-w-0">
+            <CandlestickChart className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            <span className="truncate">Candles: {dataset.candleSource}</span>
+          </div>
+          <span className="text-zinc-500 truncate">{dataset.volumeNote}</span>
         </div>
       )}
     </section>
@@ -656,24 +664,14 @@ export const BtcTradeView = memo(function BtcTradeView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-8 space-y-4">
           {/* Leader Chart View Only */}
-          <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-4 flex flex-col sm:grid sm:grid-cols-3 items-center gap-3">
-            <div className="hidden sm:block" aria-hidden="true" />
-            <div className="text-center font-display text-lg sm:text-xl font-bold tracking-[0.24em] text-zinc-100 uppercase select-none">
-              LIVE
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setLeaderViewOpen(true)}
-              className="w-full sm:w-auto sm:justify-self-end min-h-[44px] px-4 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/35 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-[#F5D061]" />
-              <span>
-                <span className="text-[#F5D061] font-bold">LEADER</span>{' '}
-                <span className="text-zinc-100">Chart View Only</span>
-              </span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setLeaderViewOpen(true)}
+            className="w-full min-h-[50px] px-5 py-3 rounded-2xl royal-card border border-[#D4AF37]/45 hover:border-[#F5D061] text-[#F5D061] font-display font-bold text-sm tracking-wide inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+          >
+            <Maximize2 className="w-4 h-4 shrink-0" />
+            <span>LEADER Chart View Only</span>
+          </button>
 
           <BtcMarketSentimentWidget
             sentiment={sentiment}
@@ -730,11 +728,11 @@ export const BtcTradeView = memo(function BtcTradeView({
           ) : (
             <section
               aria-label="BTCUSD Analysis Control Panel"
-              className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5"
+              className="royal-card rounded-2xl p-4 space-y-3.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#D4AF37]/20">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#D4AF37]/25">
                 <div>
-                  <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#F5D061]">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#FFE28A]">
                     Analysis Control Panel
                   </div>
                   <h2 className="text-sm font-display font-semibold text-zinc-100 mt-0.5">
@@ -753,7 +751,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                     className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap border ${
                       isAutoPresetActive
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
-                        : 'bg-[#181A20] border-[#D4AF37]/30 text-[#F5D061] hover:bg-[#D4AF37]/15'
+                        : 'bg-[#0d1c38] border-[#D4AF37]/30 text-[#F5D061] hover:bg-[#D4AF37]/15'
                     }`}
                   >
                     {isAutoPresetActive ? (
@@ -797,7 +795,7 @@ export const BtcTradeView = memo(function BtcTradeView({
           {/* Alert Settings */}
           <section
             aria-label="Phone Alert Settings"
-            className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 space-y-2.5"
+            className="rounded-2xl royal-card px-4 py-3 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -807,7 +805,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
                       : phoneAlertsEnabled
                       ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                      : 'bg-[#181A20] border-[#D4AF37]/18 text-zinc-400'
+                      : 'bg-[#0d1c38] border-[#D4AF37]/18 text-zinc-400'
                   }`}
                 >
                   {phoneAlertsEnabled ? (
@@ -838,7 +836,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                     type="button"
                     onClick={() => void handleTestPhoneAlert()}
                     disabled={testingAlert}
-                    className="min-h-[30px] px-2.5 rounded-lg bg-[#181A20] border border-[#D4AF37]/35 text-[11px] font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="min-h-[30px] px-2.5 rounded-lg bg-[#0d1c38] border border-[#D4AF37]/35 text-[11px] font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {testingAlert ? 'Testing...' : notificationPerm === 'default' ? 'Allow' : 'Test'}
                   </button>
@@ -855,7 +853,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                       ? notificationPerm === 'granted'
                         ? 'bg-emerald-500 border-emerald-400'
                         : 'bg-amber-500 border-amber-400'
-                      : 'bg-[#181A20] border-[#D4AF37]/30'
+                      : 'bg-[#0d1c38] border-[#D4AF37]/30'
                   }`}
                 >
                   <span
@@ -884,7 +882,7 @@ export const BtcTradeView = memo(function BtcTradeView({
       </div>
 
       {/* Saved ANALYSE BTCUSD Result History Option */}
-      <section aria-label="Saved BTCUSD Analysis History" className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden">
+      <section aria-label="Saved BTCUSD Analysis History" className="rounded-2xl royal-card overflow-hidden">
         <button
           type="button"
           onClick={() => setShowAnalysisHistory((prev) => !prev)}
@@ -900,7 +898,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                 <span className="text-xs sm:text-sm font-display font-semibold text-zinc-100 truncate">
                   Saved BTCUSD Analysis History
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-[#181A20] border border-[#D4AF37]/30 text-[11px] font-mono font-bold text-[#F5D061] tabular-nums shrink-0">
+                <span className="px-2 py-0.5 rounded-md bg-[#0d1c38] border border-[#D4AF37]/30 text-[11px] font-mono font-bold text-[#F5D061] tabular-nums shrink-0">
                   {reports.length}
                 </span>
               </div>
@@ -914,7 +912,7 @@ export const BtcTradeView = memo(function BtcTradeView({
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181A20] border border-[#D4AF37]/30 text-xs font-semibold text-[#F5D061] shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0d1c38] border border-[#D4AF37]/30 text-xs font-semibold text-[#F5D061] shrink-0">
             <span>{showAnalysisHistory ? 'Hide' : 'Open'}</span>
             {showAnalysisHistory ? (
               <ChevronUp className="w-3.5 h-3.5" />
@@ -927,9 +925,9 @@ export const BtcTradeView = memo(function BtcTradeView({
         {showAnalysisHistory && (
           <div className="px-4 pb-4 pt-2 border-t border-[#D4AF37]/20 space-y-2.5">
             {reportsLoading && savedHistoryItems.length === 0 ? (
-              <div className="h-16 rounded-xl border border-[#D4AF37]/20 bg-[#0D0E12] animate-pulse" />
+              <div className="h-16 rounded-xl border border-[#D4AF37]/20 bg-[#050c1a] animate-pulse" />
             ) : savedHistoryItems.length === 0 ? (
-              <div className="rounded-xl border border-[#D4AF37]/20 bg-[#0D0E12] p-4 text-center text-xs text-zinc-400">
+              <div className="rounded-xl border border-[#D4AF37]/20 bg-[#050c1a] p-4 text-center text-xs text-zinc-400">
                 No saved BTCUSD analysis results yet. Tap <span className="text-[#F5D061] font-semibold">ANALYSE BTCUSD</span> above — every generated result stays saved here automatically.
               </div>
             ) : (
@@ -960,7 +958,7 @@ export const BtcTradeView = memo(function BtcTradeView({
                           setActiveReport(report);
                         }
                       }}
-                      className="rounded-xl border border-[#D4AF37]/18 bg-[#0D0E12] hover:border-[#D4AF37]/55 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                      className="rounded-xl border border-[#D4AF37]/18 bg-[#050c1a] hover:border-[#D4AF37]/55 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1019,7 +1017,7 @@ export const BtcTradeView = memo(function BtcTradeView({
 
       {/* Show / Hide Chart Option */}
       <section className="space-y-4">
-        <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl royal-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <CandlestickChart className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <div className="min-w-0">
@@ -1038,7 +1036,7 @@ export const BtcTradeView = memo(function BtcTradeView({
             aria-expanded={showChart}
             className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
               showChart
-                ? 'bg-[#181A20] border border-[#D4AF37]/30 text-zinc-200 hover:border-[#D4AF37]/55 hover:text-[#F5D061]'
+                ? 'bg-[#0d1c38] border border-[#D4AF37]/30 text-zinc-200 hover:border-[#D4AF37]/55 hover:text-[#F5D061]'
                 : 'bg-[#D4AF37] text-[#09090B] hover:bg-[#F5D061]'
             }`}
           >

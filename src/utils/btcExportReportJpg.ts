@@ -158,15 +158,15 @@ function renderBtcReportToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, bannerH, 16, PALETTE.surface, PALETTE.goldBorder, 1.5);
 
-    ctx.font = '700 26px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 26px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.goldBright;
     ctx.fillText('LEADERS BTCUSD', PADDING_X + 24, y + 18);
 
-    ctx.font = '500 14px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '500 14px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText('Multi-Timeframe BTC/USD Spot Analysis Snapshot', PADDING_X + 24, y + 50);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(
       `Report ID: ${report.id}  ·  Saved: ${formatDateTime(report.createdAt)}`,
@@ -175,11 +175,11 @@ function renderBtcReportToCanvas(
     );
 
     ctx.textAlign = 'right';
-    ctx.font = '700 14px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
     ctx.fillStyle = report.freshness === 'LIVE' ? PALETTE.buy : PALETTE.goldBright;
     ctx.fillText(`DATA: ${report.freshness}`, PADDING_X + CONTENT_WIDTH - 24, y + 22);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(
       `${report.selectedTimeframes.length} TF × ${report.selectedIndicators.length} Indicators`,
@@ -201,15 +201,15 @@ function renderBtcReportToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, classCardH, 16, biasColors.bg, biasColors.border, 1.5);
 
-    ctx.font = '600 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(`BTC/USD MARKET CLASSIFICATION · ${report.freshness} DATA`, PADDING_X + 24, y + 18);
 
-    ctx.font = '400 44px Caveat Brush, Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 42px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = biasColors.text;
     ctx.fillText(report.classification, PADDING_X + 24, y + 40);
 
-    ctx.font = '500 13px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '500 13px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText(
       `Confidence: ${confidence.scorePct}% (${confidence.tier})  ·  Score: ${safeNumber(report.combinedScore) >= 0 ? '+' : ''}${safeFixed(report.combinedScore, 3, '0.000')}  ·  TF: ${(report.selectedTimeframes ?? []).join(', ')}`,
@@ -218,15 +218,15 @@ function renderBtcReportToCanvas(
     );
 
     ctx.textAlign = 'right';
-    ctx.font = '600 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText('SPOT REFERENCE', PADDING_X + CONTENT_WIDTH - 24, y + 18);
 
-    ctx.font = '700 32px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 32px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textPrimary;
     ctx.fillText(`$${safeFixed(report.spotPrice)}`, PADDING_X + CONTENT_WIDTH - 24, y + 42);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText(
       `Bid $${safeFixed(report.spotBid)}  ·  Ask $${safeFixed(report.spotAsk)}`,
@@ -241,19 +241,19 @@ function renderBtcReportToCanvas(
 
   if (report.tradeLevels) {
     const lv = report.tradeLevels;
-    const methFont = '400 13px Shantell Sans, system-ui, sans-serif';
+    const methFont = '400 13px Inter, system-ui, sans-serif';
     const methLines = wrapText(ctx, lv.methodology, CONTENT_WIDTH - 48, methFont);
     const levelsCardH = 160 + methLines.length * 19;
 
     if (!dryRun) {
       drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, levelsCardH, 16, PALETTE.surface, PALETTE.goldBorder, 1.2);
 
-      ctx.font = '700 16px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.goldBright;
       ctx.fillText(`Calculated SL & TP Reference Levels (${report.classification})`, PADDING_X + 24, y + 18);
 
       ctx.textAlign = 'right';
-      ctx.font = '500 12px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '500 12px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.textMuted;
       ctx.fillText(
         `${lv.referenceTimeframe} ATR(14): $${safeFixed(lv.atrValue)} · Risk: $${safeFixed(lv.riskPoints)}`,
@@ -294,15 +294,15 @@ function renderBtcReportToCanvas(
         const bx = PADDING_X + 24 + idx * (boxW + gap);
         drawRoundedRect(ctx, bx, boxY, boxW, boxH, 12, PALETTE.surfaceInner, item.border, 1);
 
-        ctx.font = '600 11px Shantell Sans, system-ui, sans-serif';
+        ctx.font = '600 11px Inter, system-ui, sans-serif';
         ctx.fillStyle = idx === 0 ? PALETTE.textMuted : item.color;
         ctx.fillText(item.label, bx + 14, boxY + 12);
 
-        ctx.font = '700 20px Shantell Sans, system-ui, sans-serif';
+        ctx.font = '700 20px Space Grotesk, system-ui, sans-serif';
         ctx.fillStyle = item.color;
         ctx.fillText(item.val, bx + 14, boxY + 33);
 
-        ctx.font = '400 11px Shantell Sans, system-ui, sans-serif';
+        ctx.font = '400 11px Inter, system-ui, sans-serif';
         ctx.fillStyle = PALETTE.textDim;
         ctx.fillText(item.sub, bx + 14, boxY + 60);
       });
@@ -321,11 +321,11 @@ function renderBtcReportToCanvas(
     const holdCardH = 82;
     if (!dryRun) {
       drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, holdCardH, 16, PALETTE.surface, PALETTE.border, 1);
-      ctx.font = '700 15px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 15px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.goldBright;
       ctx.fillText('SL & TP Reference Levels Withheld (HOLD)', PADDING_X + 24, y + 18);
 
-      ctx.font = '400 13px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '400 13px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.textMuted;
       ctx.fillText(
         'Directional Stop Loss and Take Profit targets are computed only when multi-timeframe consensus reaches BUY or SELL.',
@@ -341,7 +341,7 @@ function renderBtcReportToCanvas(
     const passed = checks.filter((c) => c.passed).length;
     const gateGap = 12;
     const gateW = (CONTENT_WIDTH - 48 - gateGap) / 2;
-    const gateFont = '400 12px Shantell Sans, system-ui, sans-serif';
+    const gateFont = '400 12px Inter, system-ui, sans-serif';
 
     const gateLayouts = checks.map((gate) => {
       const detailLines = wrapText(ctx, gate.detail, gateW - 28, gateFont);
@@ -363,12 +363,12 @@ function renderBtcReportToCanvas(
     if (!dryRun) {
       drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, gatesCardH, 16, PALETTE.surface, PALETTE.border, 1);
 
-      ctx.font = '700 16px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.goldBright;
       ctx.fillText('Signal Conviction & Anti-Fake-Signal Gates', PADDING_X + 24, y + 18);
 
       ctx.textAlign = 'right';
-      ctx.font = '500 12px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '500 12px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.textMuted;
       ctx.fillText(`${passed} / ${checks.length} gates passed`, PADDING_X + CONTENT_WIDTH - 24, y + 20);
       ctx.textAlign = 'left';
@@ -386,12 +386,12 @@ function renderBtcReportToCanvas(
 
           drawRoundedRect(ctx, gx, gy, gateW, rh, 12, gBg, gBorder, 1);
 
-          ctx.font = '700 13px Shantell Sans, system-ui, sans-serif';
+          ctx.font = '700 13px Inter, system-ui, sans-serif';
           ctx.fillStyle = PALETTE.textPrimary;
           ctx.fillText(item.gate.label, gx + 14, gy + 12);
 
           const labelW = ctx.measureText(item.gate.label).width;
-          ctx.font = '700 11px Shantell Sans, system-ui, sans-serif';
+          ctx.font = '700 11px Inter, system-ui, sans-serif';
           ctx.fillStyle = gColor;
           ctx.fillText(` · ${item.gate.passed ? 'PASS' : 'BLOCKED'}`, gx + 14 + labelW + 2, gy + 14);
 
@@ -410,7 +410,7 @@ function renderBtcReportToCanvas(
     y += gatesCardH + 18;
   }
 
-  const bodyFont = '400 13px Shantell Sans, system-ui, sans-serif';
+  const bodyFont = '400 13px Inter, system-ui, sans-serif';
   const synthLines = wrapText(ctx, report.combinedMethodology, CONTENT_WIDTH - 48, bodyFont);
   const compLines = wrapText(ctx, `Short vs Long Horizon: ${report.shortVsLongComparison}`, CONTENT_WIDTH - 48, bodyFont);
   const uncLines = wrapText(ctx, `Uncertainty & Risk Context: ${report.uncertaintyExplanation}`, CONTENT_WIDTH - 48, bodyFont);
@@ -438,7 +438,7 @@ function renderBtcReportToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, synthCardH, 16, PALETTE.surface, PALETTE.border, 1);
 
-    ctx.font = '700 16px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 16px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.goldBright;
     ctx.fillText('Combined Synthesis, Support & Resistance', PADDING_X + 24, y + 18);
 
@@ -460,18 +460,18 @@ function renderBtcReportToCanvas(
     const srGap = 14;
     const srW = (CONTENT_WIDTH - 48 - srGap) / 2;
     drawRoundedRect(ctx, PADDING_X + 24, sy, srW, 64, 12, PALETTE.surfaceInner, PALETTE.border, 1);
-    ctx.font = '600 11px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.buy;
     ctx.fillText('CALCULATED SUPPORT', PADDING_X + 38, sy + 12);
-    ctx.font = '700 15px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 15px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textPrimary;
     ctx.fillText(supText, PADDING_X + 38, sy + 34);
 
     drawRoundedRect(ctx, PADDING_X + 24 + srW + srGap, sy, srW, 64, 12, PALETTE.surfaceInner, PALETTE.border, 1);
-    ctx.font = '600 11px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.sell;
     ctx.fillText('CALCULATED RESISTANCE', PADDING_X + 38 + srW + srGap, sy + 12);
-    ctx.font = '700 15px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 15px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textPrimary;
     ctx.fillText(resText, PADDING_X + 38 + srW + srGap, sy + 34);
 
@@ -483,14 +483,14 @@ function renderBtcReportToCanvas(
       sy += 19;
     }
 
-    ctx.font = '400 11px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 11px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textDim;
     ctx.fillText(`Spot Source: ${report.spotSource}  ·  Candles: ${report.candleSource}`, PADDING_X + 24, sy + 6);
   }
   y += synthCardH + 18;
 
   if (!dryRun) {
-    ctx.font = '400 11px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 11px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textDim;
     ctx.fillText(
       'LEADERS BTCUSD · Educational Market Analysis Derived From Historical Price & Indicator Math (Not Financial Advice)',
@@ -595,15 +595,15 @@ function renderBtcSureSignalToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, bannerH, 16, PALETTE.surface, PALETTE.goldBorder, 1.5);
 
-    ctx.font = '700 26px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 26px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.goldBright;
     ctx.fillText('LEADERS BTCUSD · SURE SIGNAL', PADDING_X + 24, y + 18);
 
-    ctx.font = '500 14px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '500 14px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText('London & NY Sessions · Strict Multi-Timeframe SURE Setup', PADDING_X + 24, y + 50);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(
       `Signal ID: ${signal.id.slice(0, 12)}  ·  Created: ${formatDateTime(signal.createdAt)}`,
@@ -612,11 +612,11 @@ function renderBtcSureSignalToCanvas(
     );
 
     ctx.textAlign = 'right';
-    ctx.font = '700 14px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
     ctx.fillStyle = statusStyle.color;
     ctx.fillText(`STATUS: ${statusStyle.label}`, PADDING_X + CONTENT_WIDTH - 24, y + 22);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(`${signal.timeframes.join(' · ')}`, PADDING_X + CONTENT_WIDTH - 24, y + 46);
     if (signal.closedAt) {
@@ -632,15 +632,15 @@ function renderBtcSureSignalToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, classCardH, 16, biasColors.bg, biasColors.border, 1.5);
 
-    ctx.font = '600 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText(`BTC/USD SURE AUTO-SCANNER · ${statusStyle.label}`, PADDING_X + 24, y + 18);
 
-    ctx.font = '400 44px Caveat Brush, Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 42px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = biasColors.text;
     ctx.fillText(`SURE ${signal.direction}`, PADDING_X + 24, y + 40);
 
-    ctx.font = '500 13px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '500 13px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText(
       `Setup Score: ${signal.setupScore}/100 (${signal.scoreCategory})  ·  ADX: ${safeFixed(signal.adxValue, 1)}  ·  R:R: ${signal.riskRewardRatio}`,
@@ -650,7 +650,7 @@ function renderBtcSureSignalToCanvas(
 
     if (signal.status !== 'ACTIVE' && signal.closePrice != null) {
       const pnl = safeNumber(signal.pnlPoints);
-      ctx.font = '700 13px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 13px Inter, system-ui, sans-serif';
       ctx.fillStyle = statusStyle.color;
       ctx.fillText(
         `Exit: $${safeFixed(signal.closePrice)} (${pnl >= 0 ? '+' : ''}${safeFixed(pnl, 2, '0.00')} pts)  ·  Duration: ${formatDurationMs(signal.durationMs)}`,
@@ -660,15 +660,15 @@ function renderBtcSureSignalToCanvas(
     }
 
     ctx.textAlign = 'right';
-    ctx.font = '600 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.fillText('ENTRY SPOT PRICE', PADDING_X + CONTENT_WIDTH - 24, y + 18);
 
-    ctx.font = '700 32px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 32px Space Grotesk, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textPrimary;
     ctx.fillText(`$${safeFixed(signal.tradeLevels?.referencePrice ?? signal.spotPrice)}`, PADDING_X + CONTENT_WIDTH - 24, y + 42);
 
-    ctx.font = '400 12px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 12px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textSecondary;
     ctx.fillText(
       `${signal.tradeLevels?.referenceTimeframe ?? '5m'} ATR(14): $${safeFixed(signal.tradeLevels?.atrValue)}`,
@@ -680,7 +680,7 @@ function renderBtcSureSignalToCanvas(
   y += classCardH + 18;
 
   const lv = signal.tradeLevels;
-  const bodyFont = '400 13px Shantell Sans, system-ui, sans-serif';
+  const bodyFont = '400 13px Inter, system-ui, sans-serif';
   const summaryLines = wrapText(ctx, signal.summary, CONTENT_WIDTH - 48, bodyFont);
   const methLines = wrapText(ctx, lv?.methodology ?? '', CONTENT_WIDTH - 48, bodyFont);
   const levelsCardH = 166 + (summaryLines.length + methLines.length) * 19 + 12;
@@ -688,7 +688,7 @@ function renderBtcSureSignalToCanvas(
   if (!dryRun) {
     drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, levelsCardH, 16, PALETTE.surface, PALETTE.goldBorder, 1.2);
 
-    ctx.font = '700 16px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '700 16px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.goldBright;
     ctx.fillText(`SURE Trade Levels (SURE ${signal.direction})`, PADDING_X + 24, y + 18);
 
@@ -724,15 +724,15 @@ function renderBtcSureSignalToCanvas(
       const bx = PADDING_X + 24 + idx * (boxW + gap);
       drawRoundedRect(ctx, bx, boxY, boxW, boxH, 12, PALETTE.surfaceInner, item.border, 1);
 
-      ctx.font = '600 11px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '600 11px Inter, system-ui, sans-serif';
       ctx.fillStyle = idx === 0 ? PALETTE.textMuted : item.color;
       ctx.fillText(item.label, bx + 14, boxY + 12);
 
-      ctx.font = '700 20px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 20px Space Grotesk, system-ui, sans-serif';
       ctx.fillStyle = item.color;
       ctx.fillText(item.val, bx + 14, boxY + 33);
 
-      ctx.font = '400 11px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '400 11px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.textDim;
       ctx.fillText(item.sub, bx + 14, boxY + 60);
     });
@@ -758,7 +758,7 @@ function renderBtcSureSignalToCanvas(
     const passed = checks.filter((c) => c.passed).length;
     const gateGap = 12;
     const gateW = (CONTENT_WIDTH - 48 - gateGap) / 2;
-    const gateFont = '400 12px Shantell Sans, system-ui, sans-serif';
+    const gateFont = '400 12px Inter, system-ui, sans-serif';
 
     const gateLayouts = checks.map((gate) => {
       const detailLines = wrapText(ctx, gate.detail, gateW - 28, gateFont);
@@ -779,12 +779,12 @@ function renderBtcSureSignalToCanvas(
     if (!dryRun) {
       drawRoundedRect(ctx, PADDING_X, y, CONTENT_WIDTH, gatesCardH, 16, PALETTE.surface, PALETTE.border, 1);
 
-      ctx.font = '700 16px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.goldBright;
       ctx.fillText('Mandatory SURE Filter Gates', PADDING_X + 24, y + 18);
 
       ctx.textAlign = 'right';
-      ctx.font = '500 12px Shantell Sans, system-ui, sans-serif';
+      ctx.font = '500 12px Inter, system-ui, sans-serif';
       ctx.fillStyle = PALETTE.textMuted;
       ctx.fillText(`${passed} / ${checks.length} gates passed`, PADDING_X + CONTENT_WIDTH - 24, y + 20);
       ctx.textAlign = 'left';
@@ -802,12 +802,12 @@ function renderBtcSureSignalToCanvas(
 
           drawRoundedRect(ctx, gx, gy, gateW, rh, 12, gBg, gBorder, 1);
 
-          ctx.font = '700 13px Shantell Sans, system-ui, sans-serif';
+          ctx.font = '700 13px Inter, system-ui, sans-serif';
           ctx.fillStyle = PALETTE.textPrimary;
           ctx.fillText(item.gate.label, gx + 14, gy + 12);
 
           const labelW = ctx.measureText(item.gate.label).width;
-          ctx.font = '700 11px Shantell Sans, system-ui, sans-serif';
+          ctx.font = '700 11px Inter, system-ui, sans-serif';
           ctx.fillStyle = gColor;
           ctx.fillText(` · ${item.gate.passed ? 'PASS' : 'WAIT'}`, gx + 14 + labelW + 2, gy + 14);
 
@@ -826,7 +826,7 @@ function renderBtcSureSignalToCanvas(
   }
 
   if (!dryRun) {
-    ctx.font = '400 11px Shantell Sans, system-ui, sans-serif';
+    ctx.font = '400 11px Inter, system-ui, sans-serif';
     ctx.fillStyle = PALETTE.textDim;
     ctx.fillText(
       'LEADERS BTCUSD · SURE Auto-Scanner Snapshot (Educational Technical Signal — Not Financial Advice)',
