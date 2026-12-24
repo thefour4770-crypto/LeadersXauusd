@@ -38,6 +38,7 @@ import {
   evaluateCandleOutcome,
   evaluateStrictMultiTimeframeStrategy,
   evaluateTickOutcome,
+  getSureSessionLiquidityBlockReason,
   sliceClosedCandles,
 } from '../server/strategyEngine.ts';
 import {
@@ -2985,7 +2986,52 @@ test('49. XAU SURE blocks oversold 15M RSI < 34 SELL chases and aligns scoreBrea
   assert.equal(resOpp.evaluation.scoreBreakdown[2].passed, false);
 });
 
+test('50. XAU SURE blocks fresh 1H pin-bar rejection ceiling and pauses year-end holiday thin liquidity', () => {
+  const indicators = createAutoPerfectIndicators();
+  const bull = buildBullishDatasets(3654);
+  const base = evaluateStrictMultiTimeframeStrategy({
+    datasets: bull.datasets,
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.equal(base.evaluation.action, 'BUY');
+  assert.ok(base.tradeLevels);
 
+  // Inject a fresh 1H pin-bar rejection candle (range ~1.10x ATR, upper wick ~57% of range)
+  const c1HPin = bull.datasets.tf1H.candles.map((c) => ({ ...c }));
+  const atr1H = getLatestAtrSafeForTest(c1HPin);
+  const lastIdx = c1HPin.length - 1;
+  const lastBar = c1HPin[lastIdx];
+  const pinHigh = Number((lastBar.close + Math.max(atr1H * 0.63, base.tradeLevels!.riskPoints * 0.94)).toFixed(2));
+  const pinLow = Number((pinHigh - Math.max(atr1H * 1.1, (pinHigh - lastBar.close) / 0.57)).toFixed(2));
+  c1HPin[lastIdx] = {
+    ...lastBar,
+    open: Number((lastBar.close - 1.5).toFixed(2)),
+    high: pinHigh,
+    low: pinLow,
+  };
 
+  const resPin = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', c1HPin) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(resPin.evaluation.action, 'BUY');
+  assert.equal(resPin.evaluation.mandatoryGates[6].passed, false);
+  assert.ok(
+    resPin.evaluation.mandatoryGates[6].detail.includes('Major 1H resistance'),
+    `Expected Major 1H resistance block on 1H pin-bar ceiling, got: ${resPin.evaluation.mandatoryGates[6].detail}`
+  );
 
-
+  // Year-end thin-liquidity holiday guard
+  assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2026-12-24T12:00:00Z')));
+  assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2026-12-25T10:00:00Z')));
+  assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2026-12-26T10:00:00Z')));
+  assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2026-12-31T12:00:00Z')));
+  assert.ok(getSureSessionLiquidityBlockReason(Date.parse('2027-01-01T10:00:00Z')));
+  assert.equal(getSureSessionLiquidityBlockReason(Date.parse('2026-12-22T10:00:00Z')), null);
+});

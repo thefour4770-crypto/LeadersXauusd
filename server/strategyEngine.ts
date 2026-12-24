@@ -181,13 +181,14 @@ function detectUnsweptMajorWalls1H(
       peakBar.high - lastClosed1H.close,
       peakBar.high - peakBar.close
     );
+    const peakUpperWick = peakBar.high - peakBar.close;
+    const peakWickRatio = peakUpperWick / peakRange;
     const peakClimaxCandle =
-      peakRange >= atr1H * 1.35 &&
-      peakBar.high - peakBar.close >= atr1H * 0.75 &&
-      (peakBar.high - peakBar.close) / peakRange >= 0.35;
+      (peakRange >= atr1H * 1.35 && peakUpperWick >= atr1H * 0.75 && peakWickRatio >= 0.35) ||
+      (peakRange >= atr1H * 0.95 && peakUpperWick >= atr1H * 0.55 && peakWickRatio >= 0.52);
     const peakRejected =
       (maxIdx <= recent24.length - 2 && closedPeakPullback >= atr1H * 1.45) ||
-      (peakClimaxCandle && closedPeakPullback >= atr1H * 0.65) ||
+      (peakClimaxCandle && closedPeakPullback >= atr1H * 0.55) ||
       (hasLiveProbe &&
         livePeakPullback >= Math.max(8.0, atr1H * 1.1) &&
         closedPeakPullback >= Math.max(2.0, atr1H * 0.2));
@@ -209,13 +210,14 @@ function detectUnsweptMajorWalls1H(
       lastClosed1H.close - troughBar.low,
       troughBar.close - troughBar.low
     );
+    const troughLowerWick = troughBar.close - troughBar.low;
+    const troughWickRatio = troughLowerWick / troughRange;
     const troughClimaxCandle =
-      troughRange >= atr1H * 1.35 &&
-      troughBar.close - troughBar.low >= atr1H * 0.75 &&
-      (troughBar.close - troughBar.low) / troughRange >= 0.35;
+      (troughRange >= atr1H * 1.35 && troughLowerWick >= atr1H * 0.75 && troughWickRatio >= 0.35) ||
+      (troughRange >= atr1H * 0.95 && troughLowerWick >= atr1H * 0.55 && troughWickRatio >= 0.52);
     const troughRejected =
       (minIdx <= recent24.length - 2 && closedTroughBounce >= atr1H * 1.45) ||
-      (troughClimaxCandle && closedTroughBounce >= atr1H * 0.65) ||
+      (troughClimaxCandle && closedTroughBounce >= atr1H * 0.55) ||
       (hasLiveProbe &&
         liveTroughBounce >= Math.max(8.0, atr1H * 1.1) &&
         closedTroughBounce >= Math.max(2.0, atr1H * 0.2));
@@ -1165,9 +1167,18 @@ export function isGoldMarketWeekendClosed(nowMs = Date.now()): boolean {
  */
 export function getSureSessionLiquidityBlockReason(nowMs = Date.now()): string | null {
   const d = new Date(nowMs);
+  const month = d.getUTCMonth(); // 0 = Jan, 11 = Dec
+  const dateOfMonth = d.getUTCDate();
   const day = d.getUTCDay();
   const minsUtc = d.getUTCHours() * 60 + d.getUTCMinutes();
   const utcHour = d.getUTCHours();
+  if (
+    (month === 11 && ((dateOfMonth === 24 && utcHour >= 12) || dateOfMonth === 25 || dateOfMonth === 26)) ||
+    (month === 11 && dateOfMonth === 31 && utcHour >= 12) ||
+    (month === 0 && dateOfMonth === 1)
+  ) {
+    return 'Holiday thin-liquidity pause (Christmas / New Year window) — fresh XAU/USD SURE entries paused to avoid fakeout stop hunts.';
+  }
   if (day === 5 && minsUtc >= 18 * 60 + 30) {
     return 'Pre-weekend risk window (Friday >= 18:30 UTC) — fresh SURE entries paused to avoid 48h weekend gap risk.';
   }
