@@ -60,6 +60,12 @@ function normalizeEntry(entry: SureSignalEntry): SureSignalEntry {
   return normalized;
 }
 
+function safeTimeMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 async function ensureStoreFile(): Promise<SureSignalEntry[]> {
   await fs.mkdir(path.dirname(btcSureSignalsFile), { recursive: true });
   try {
@@ -68,11 +74,14 @@ async function ensureStoreFile(): Promise<SureSignalEntry[]> {
     if (Array.isArray(parsed)) {
       return parsed.filter(isValidBtcSureSignalRecord).map(normalizeEntry);
     }
-  } catch {
-    // Missing or corrupt file initialized cleanly below
+    return [];
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      await fs.writeFile(btcSureSignalsFile, '[]', 'utf8');
+    }
+    return [];
   }
-  await fs.writeFile(btcSureSignalsFile, '[]', 'utf8');
-  return [];
 }
 
 async function writeAtomic(entries: SureSignalEntry[]): Promise<void> {
@@ -147,7 +156,7 @@ export async function listBtcSureSignals(): Promise<SureSignalEntry[]> {
   return withLock(async () => {
     const entries = await ensureStoreFile();
     return [...entries].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt)
     );
   });
 }
@@ -161,7 +170,7 @@ export async function saveBtcSureSignal(
   return withLock(async () => {
     const entries = await ensureStoreFile();
     const sorted = [...entries].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt)
     );
     const normalized = normalizeEntry(entry);
 

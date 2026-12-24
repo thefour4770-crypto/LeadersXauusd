@@ -1,5 +1,14 @@
 /* Service Worker Web Push & notification interaction handlers for LEADERS XAUBTC PWA */
 
+function sanitizeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return '/?tab=SURE';
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return '/?tab=SURE';
+  }
+  return trimmed;
+}
+
 function parsePushPayload(event) {
   const fallback = {
     title: 'LEADERS XAUBTC · SURE Signal Update',
@@ -22,7 +31,7 @@ function parsePushPayload(event) {
       return {
         ...fallback,
         ...parsed,
-        url: typeof parsed.url === 'string' && parsed.url ? parsed.url : '/?tab=SURE',
+        url: sanitizeNotificationUrl(parsed.url),
       };
     }
   } catch {
@@ -85,8 +94,9 @@ self.addEventListener('push', function (event) {
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
 
-  const targetUrl =
-    (event.notification && event.notification.data && event.notification.data.url) || '/?tab=SURE';
+  const targetUrl = sanitizeNotificationUrl(
+    event.notification && event.notification.data && event.notification.data.url
+  );
 
   event.waitUntil(
     self.clients

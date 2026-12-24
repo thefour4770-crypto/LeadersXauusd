@@ -198,7 +198,7 @@ function analyzeSingleTimeframe(
     candleCount: evalCandles.length,
     latestClose: Number(latestClose.toFixed(2)),
     latestTimestamp: dataset.latestTimestamp,
-    freshness: dataset.freshness === 'DELAYED' ? 'DELAYED' : 'LIVE',
+    freshness: dataset.freshness === 'LIVE' ? 'LIVE' : 'DELAYED',
     candleSource: dataset.candleSource,
     volumeNote: dataset.volumeNote,
     combinedScore,
@@ -280,9 +280,14 @@ export async function runFullBtcAnalysis(
     datasetMap.set(ds.timeframe, ds);
   }
 
-  const timeframeAnalyses = uniqueTimeframes.map((tf) =>
-    analyzeSingleTimeframe(datasetMap.get(tf)!, enabledConfigs)
-  );
+  const displayDatasets = uniqueTimeframes.map((tf) => datasetMap.get(tf)!);
+  if (displayDatasets.some((d) => !d || d.freshness === 'UNAVAILABLE' || d.candles.length < 20)) {
+    throw new BtcDataUnavailableError(
+      'BTC/USD market candle feed returned stale or unavailable data. Analysis aborted.'
+    );
+  }
+
+  const timeframeAnalyses = displayDatasets.map((ds) => analyzeSingleTimeframe(ds, enabledConfigs));
 
   const { evaluation, tradeLevels } = evaluateBtcStrictMultiTimeframeStrategy({
     datasets: strategyDatasets,
@@ -368,7 +373,7 @@ export async function runFullBtcAnalysis(
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
     marketDataTimestamp: quote.timestamp,
-    freshness: quote.freshness === 'DELAYED' ? 'DELAYED' : 'LIVE',
+    freshness: quote.freshness === 'LIVE' ? 'LIVE' : 'DELAYED',
     spotPrice: quote.mid,
     spotBid: quote.bid,
     spotAsk: quote.ask,

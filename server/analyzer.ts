@@ -206,7 +206,11 @@ export async function fetchStrategyDatasets(): Promise<StrategyDatasetsInput> {
       f1m = spot1m;
     } else if (
       tv1m &&
-      (f1m == null || tv1m.candles[tv1m.candles.length - 1].time > f1m.candles[f1m.candles.length - 1].time)
+      tv1m.candles.length > 0 &&
+      (f1m == null ||
+        f1m.candles.length === 0 ||
+        (tv1m.candles[tv1m.candles.length - 1]?.time ?? 0) >
+          (f1m.candles[f1m.candles.length - 1]?.time ?? 0))
     ) {
       f1m = tv1m;
     } else if (!f1m && isFreshSpotDataset(spot1m, '1m', max1mAge, nowSec, 30) && spot1m) {

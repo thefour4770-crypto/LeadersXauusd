@@ -21,6 +21,12 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+function safeTimeMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 async function ensureStoreFile(): Promise<AnalysisReport[]> {
   await fs.mkdir(path.dirname(btcReportsFile), { recursive: true });
   try {
@@ -29,25 +35,33 @@ async function ensureStoreFile(): Promise<AnalysisReport[]> {
     if (Array.isArray(parsed)) {
       return parsed as AnalysisReport[];
     }
-  } catch {
-    // Missing or corrupt file initialized below
+    return [];
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      await fs.writeFile(btcReportsFile, '[]', 'utf8');
+    }
+    return [];
   }
-  await fs.writeFile(btcReportsFile, '[]', 'utf8');
-  return [];
 }
 
 async function writeReportsAtomic(reports: AnalysisReport[]): Promise<void> {
   await fs.mkdir(path.dirname(btcReportsFile), { recursive: true });
-  const tmpFile = `${btcReportsFile}.tmp`;
-  await fs.writeFile(tmpFile, JSON.stringify(reports, null, 2), 'utf8');
-  await fs.rename(tmpFile, btcReportsFile);
+  const tmpFile = `${btcReportsFile}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+  try {
+    await fs.writeFile(tmpFile, JSON.stringify(reports, null, 2), 'utf8');
+    await fs.rename(tmpFile, btcReportsFile);
+  } catch (err) {
+    await fs.unlink(tmpFile).catch(() => {});
+    throw err;
+  }
 }
 
 export async function listBtcReports(): Promise<AnalysisReport[]> {
   return withLock(async () => {
     const reports = await ensureStoreFile();
     return [...reports].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt)
     );
   });
 }

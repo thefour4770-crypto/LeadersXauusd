@@ -551,9 +551,13 @@ function touchLiveSpotCollector() {
 
 // Start background recorder immediately on server boot (skip side-effect under test context)
 if (!IS_TEST_ENV) {
-  void ensureSpotStoreLoaded().then(() => {
-    scheduleNextCollectorTick();
-  });
+  void ensureSpotStoreLoaded()
+    .catch(() => {
+      // Non-fatal startup load error; start collector anyway
+    })
+    .then(() => {
+      scheduleNextCollectorTick();
+    });
 }
 
 async function fetchPreviousCloseCached(): Promise<number | undefined> {

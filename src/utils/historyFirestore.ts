@@ -53,6 +53,12 @@ function clampString(val: unknown, maxLen: number, fallback = ''): string {
   return str.length > maxLen ? str.slice(0, maxLen) : str;
 }
 
+function safeTimeMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 function clampNum(val: unknown, min: number, max: number, fallback: number): number {
   const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
   return Math.min(max, Math.max(min, n));
@@ -194,7 +200,7 @@ export function subscribeSureSignalsFirestore(
     q,
     (snapshot) => {
       const items = snapshot.docs.map((d) => docToSureSignalEntry(d.data()));
-      items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      items.sort((a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt));
       onData(items);
     },
     (error) => {
@@ -445,7 +451,7 @@ export function subscribeAnalysisReportsFirestore(
     q,
     (snapshot) => {
       const items = snapshot.docs.map((d) => docToAnalysisReport(d.data()));
-      items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      items.sort((a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt));
       onData(items);
     },
     (error) => {

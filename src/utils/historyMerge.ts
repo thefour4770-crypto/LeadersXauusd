@@ -10,6 +10,12 @@ export function isValidFirestoreId(id: string | undefined | null): id is string 
   return typeof id === 'string' && VALID_DOC_ID_RE.test(id);
 }
 
+function safeTimeMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 function preferSureEntry(a: SureSignalEntry, b: SureSignalEntry): SureSignalEntry {
   const aClosed = a.status !== 'ACTIVE';
   const bClosed = b.status !== 'ACTIVE';
@@ -20,8 +26,8 @@ function preferSureEntry(a: SureSignalEntry, b: SureSignalEntry): SureSignalEntr
     if (b.closedAt && !a.closedAt) return b;
     return a;
   }
-  const aCheck = a.lastCheckedAt ? new Date(a.lastCheckedAt).getTime() : 0;
-  const bCheck = b.lastCheckedAt ? new Date(b.lastCheckedAt).getTime() : 0;
+  const aCheck = safeTimeMs(a.lastCheckedAt);
+  const bCheck = safeTimeMs(b.lastCheckedAt);
   return aCheck >= bCheck ? a : b;
 }
 
@@ -50,7 +56,7 @@ export function mergeSureSignalHistories(
   }
 
   return Array.from(bySignature.values()).sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt)
   );
 }
 
@@ -66,7 +72,7 @@ export function mergeAnalysisReports(
     if (r?.id) byId.set(r.id, r);
   }
   return Array.from(byId.values()).sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => safeTimeMs(b.createdAt) - safeTimeMs(a.createdAt)
   );
 }
 

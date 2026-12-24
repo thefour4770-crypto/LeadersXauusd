@@ -181,11 +181,15 @@ async function startServer() {
       if (res.writableEnded) return;
       res.write(`event: news_status\ndata: ${JSON.stringify(evt)}\n\n`);
     });
-    void fetchLiveXauUsdQuote().then((q) => {
-      if (q.freshness !== 'UNAVAILABLE') {
-        sendQuote(q);
-      }
-    });
+    void fetchLiveXauUsdQuote()
+      .then((q) => {
+        if (q.freshness !== 'UNAVAILABLE') {
+          sendQuote(q);
+        }
+      })
+      .catch(() => {
+        // Initial quote push failure is non-fatal for SSE stream
+      });
     void evaluateCurrentNewsProtection()
       .then((protection) => {
         if (!res.writableEnded) {
@@ -483,9 +487,9 @@ async function startServer() {
 
   app.post('/api/push/unsubscribe', async (req, res) => {
     try {
-      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
-      if (!endpoint) {
-        res.status(400).json({ error: 'Missing endpoint' });
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+      if (!endpoint || !endpoint.startsWith('https://') || endpoint.length > 2048) {
+        res.status(400).json({ error: 'Invalid push endpoint' });
         return;
       }
       const removed = await removePushSubscription(endpoint);
