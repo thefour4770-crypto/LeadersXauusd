@@ -16,7 +16,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
 }: BtcMarketSentimentWidgetProps) {
   if (loading && !sentiment) {
     return (
-      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] p-4 space-y-3 animate-pulse">
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] p-4 space-y-3 animate-pulse">
         <div className="h-4 w-40 bg-white/10 rounded" />
         <div className="h-3 w-full bg-white/8 rounded-full" />
         <div className="h-10 w-full bg-white/5 rounded-xl" />
@@ -26,7 +26,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
 
   if (!sentiment || error) {
     return (
-      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] p-4 flex items-center justify-between gap-3">
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] p-4 flex items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-xs font-display font-semibold text-zinc-200">
             BTC/USD Market Sentiment (24H Hourly Volatility)
@@ -55,7 +55,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
       : `${safeNumber(sentiment.bearishSharePct)}% Bearish`;
 
   return (
-    <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+    <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -88,7 +88,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
             Bearish Pressure {safeNumber(sentiment.bearishSharePct)}%
           </span>
         </div>
-        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#09090B] border border-[#D4AF37]/25">
+        <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[#09090B] border border-[#D4AF37]/18">
           <div
             className="h-full bg-emerald-500/75 transition-all duration-300"
             style={{ width: `${Math.max(0, Math.min(100, safeNumber(sentiment.bullishSharePct)))}%` }}
@@ -102,7 +102,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
 
       {/* Hourly Volatility Metrics Strip */}
       <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs font-mono tabular-nums">
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 px-2.5 py-2">
+        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
           <div className="text-[10px] text-zinc-500">24H Net Move</div>
           <div
             className={`font-semibold ${
@@ -114,7 +114,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 px-2.5 py-2">
+        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
           <div className="text-[10px] text-zinc-500">1H ATR / Avg</div>
           <div className="text-zinc-200 font-semibold">
             ${safeFixed(sentiment.latestHourlyAtrUsd)}{' '}
@@ -122,7 +122,7 @@ export const BtcMarketSentimentWidget = memo(function BtcMarketSentimentWidget({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 px-2.5 py-2">
+        <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 px-2.5 py-2">
           <div className="text-[10px] text-zinc-500">Up / Down Hrs</div>
           <div className="text-zinc-200 font-semibold">
             {sentiment.upHours} / {sentiment.downHours}{' '}

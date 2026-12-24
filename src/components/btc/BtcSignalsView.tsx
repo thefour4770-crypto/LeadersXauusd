@@ -142,7 +142,7 @@ export const BtcSignalsView = memo(function BtcSignalsView({
       {(newsProtection?.blocked || newsProtection?.warningActive) && (
         <div
           role="alert"
-          className="rounded-2xl border border-red-500/70 bg-gradient-to-r from-[#2A0B0F] via-[#1B090C] to-[#2A0B0F] px-4 py-3 shadow-[0_0_26px_-6px_rgba(239,68,68,0.55)]"
+          className="rounded-2xl border border-red-500/40 bg-gradient-to-r from-[#2A0B0F] via-[#1B090C] to-[#2A0B0F] px-4 py-3 shadow-[0_0_26px_-6px_rgba(239,68,68,0.55)]"
         >
           <div className="flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5 animate-pulse" />
@@ -163,13 +163,13 @@ export const BtcSignalsView = memo(function BtcSignalsView({
       )}
 
       {exportNotice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 truncate">
+        <div className="rounded-xl border border-emerald-500/28 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 truncate">
           JPG exported to local downloads: {exportNotice}
         </div>
       )}
 
       {exportError && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
+        <div className="rounded-xl border border-red-500/28 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
           JPG export failed: {exportError}
         </div>
       )}
@@ -184,7 +184,7 @@ export const BtcSignalsView = memo(function BtcSignalsView({
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-8 text-center space-y-3">
+        <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-8 text-center space-y-3">
           <div className="mx-auto w-11 h-11 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
             <FileText className="w-5 h-5" />
           </div>
@@ -236,7 +236,7 @@ export const BtcSignalsView = memo(function BtcSignalsView({
                     setSelectedReport(report);
                   }
                 }}
-                className="w-full text-left rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] hover:border-[#D4AF37]/65 p-4 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                className="w-full text-left rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] hover:border-[#D4AF37]/55 p-4 transition-colors cursor-pointer flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -280,8 +280,8 @@ export const BtcSignalsView = memo(function BtcSignalsView({
                     title="Export JPG"
                     className={`min-h-[44px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                       exportedReportId === report.id
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                        : 'border-[#D4AF37]/35 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+                        : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
                     }`}
                   >
                     {exportedReportId === report.id ? (

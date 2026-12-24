@@ -69,24 +69,24 @@ function getStatusBadge(status: SureSignalStatus | undefined) {
   if (status === 'TP_HIT') {
     return {
       label: 'TP HIT',
-      className: 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300',
+      className: 'bg-emerald-500/20 border-emerald-500/32 text-emerald-300',
     };
   }
   if (status === 'SL_HIT') {
     return {
       label: 'SL HIT',
-      className: 'bg-red-500/20 border-red-500/60 text-red-300',
+      className: 'bg-red-500/20 border-red-500/32 text-red-300',
     };
   }
   if (status === 'AMBIGUOUS') {
     return {
       label: 'AMBIGUOUS',
-      className: 'bg-amber-500/20 border-amber-500/60 text-amber-300',
+      className: 'bg-amber-500/20 border-amber-500/32 text-amber-300',
     };
   }
   return {
     label: 'ACTIVE TRADE',
-    className: 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F5D061]',
+    className: 'bg-[#D4AF37]/20 border-[#D4AF37]/40 text-[#F5D061]',
   };
 }
 
@@ -330,7 +330,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
   return (
     <div className="space-y-4 pb-6">
       {/* Automatic Scanner Status Header */}
-      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
@@ -348,14 +348,14 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
             <div
               className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-mono font-semibold inline-flex items-center gap-2 whitespace-nowrap ${
                 isNewsPaused
-                  ? 'border-red-500/60 bg-red-600/15 text-red-300 shadow-[0_0_20px_-6px_rgba(239,68,68,0.55)]'
+                  ? 'border-red-500/32 bg-red-600/15 text-red-300 shadow-[0_0_20px_-6px_rgba(239,68,68,0.55)]'
                   : isFeedUnavailable
-                  ? 'border-red-500/45 bg-red-500/10 text-red-300'
+                  ? 'border-red-500/40 bg-red-500/10 text-red-300'
                   : isSessionPaused
-                  ? 'border-amber-500/45 bg-amber-500/10 text-amber-300'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                   : sureStatus?.tradeLocked
-                  ? 'border-[#D4AF37]/45 bg-[#D4AF37]/10 text-[#F5D061]'
-                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  ? 'border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#F5D061]'
+                  : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
               }`}
             >
               <Activity
@@ -386,8 +386,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
               className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors whitespace-nowrap cursor-pointer ${
                 alertsEnabled
                   ? notificationPerm === 'granted'
-                    ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400'
-                    : 'bg-amber-500/15 border-amber-500/45 text-amber-300'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                    : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
                   : 'bg-[#D4AF37] border-[#D4AF37] text-[#09090B] hover:bg-[#F5D061]'
               }`}
             >
@@ -412,7 +412,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                 type="button"
                 onClick={() => void handleTestPhoneAlert()}
                 disabled={testingAlert}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/40 text-xs font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/35 text-xs font-mono font-semibold text-[#F5D061] hover:bg-[#D4AF37]/15 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
               >
                 {testingAlert ? 'Testing...' : 'Test Alert'}
               </button>
@@ -424,8 +424,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           <div
             className={`rounded-xl border px-3.5 py-2 text-xs leading-relaxed ${
               notificationPerm === 'granted'
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                ? 'border-emerald-500/32 bg-emerald-500/10 text-emerald-200'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
             }`}
           >
             {alertFeedback ||
@@ -491,13 +491,13 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
       </section>
 
       {downloadNotice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 truncate">
+        <div className="rounded-xl border border-emerald-500/28 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 truncate">
           SURE signal JPG downloaded: {downloadNotice}
         </div>
       )}
 
       {downloadError && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
+        <div className="rounded-xl border border-red-500/28 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
           SURE signal download failed: {downloadError}
         </div>
       )}
@@ -505,7 +505,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
       {isNewsWarningOnly && effectiveNews && (
         <section
           role="alert"
-          className="rounded-2xl border border-red-500/70 bg-gradient-to-r from-[#2A0B0F] via-[#1C0A0D] to-[#2A0B0F] px-4 py-3 shadow-[0_0_28px_-4px_rgba(239,68,68,0.55)]"
+          className="rounded-2xl border border-red-500/40 bg-gradient-to-r from-[#2A0B0F] via-[#1C0A0D] to-[#2A0B0F] px-4 py-3 shadow-[0_0_28px_-4px_rgba(239,68,68,0.55)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -520,7 +520,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
               </div>
             </div>
             {effectiveNews.upcomingEvent && (
-              <span className="px-2 py-1 rounded-lg bg-red-600/25 border border-red-500/50 text-[11px] font-mono font-bold text-red-200 whitespace-nowrap">
+              <span className="px-2 py-1 rounded-lg bg-red-600/25 border border-red-500/22 text-[11px] font-mono font-bold text-red-200 whitespace-nowrap">
                 {effectiveNews.upcomingEvent.istTimeLabel} IST
               </span>
             )}
@@ -534,7 +534,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           aria-live="polite"
           className="rounded-2xl border border-red-500/75 bg-gradient-to-b from-[#2B0B0F] via-[#180A0C] to-[#120A0C] p-6 text-center space-y-3 shadow-[0_0_34px_-6px_rgba(239,68,68,0.6)]"
         >
-          <div className="mx-auto w-12 h-12 rounded-2xl bg-red-600/20 border border-red-500/60 flex items-center justify-center text-red-400">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-red-600/20 border border-red-500/32 flex items-center justify-center text-red-400">
             <ShieldAlert className="w-6 h-6" />
           </div>
 
@@ -551,7 +551,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           </div>
 
           {effectiveNews?.dataStatusWarning ? (
-            <div className="max-w-xl mx-auto rounded-xl border border-amber-500/45 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+            <div className="max-w-xl mx-auto rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
               {effectiveNews.dataStatusWarning}
             </div>
           ) : (
@@ -562,7 +562,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           )}
 
           {effectiveNews?.activeEvent && (
-            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-[#0D0B0D]/80 px-3.5 py-2 text-xs font-mono text-zinc-200">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-[#0D0B0D]/80 px-3.5 py-2 text-xs font-mono text-zinc-200">
               <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">
                 USD
               </span>
@@ -587,14 +587,14 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
         <section
           className={`rounded-2xl border p-5 space-y-4 ${
             spotlightStatus === 'TP_HIT'
-              ? 'border-emerald-500/60 bg-emerald-500/12'
+              ? 'border-emerald-500/32 bg-emerald-500/12'
               : spotlightStatus === 'SL_HIT'
-              ? 'border-red-500/60 bg-red-500/12'
+              ? 'border-red-500/32 bg-red-500/12'
               : spotlightStatus === 'AMBIGUOUS'
-              ? 'border-amber-500/60 bg-amber-500/12'
+              ? 'border-amber-500/32 bg-amber-500/12'
               : spotlight.direction === 'BUY'
-              ? 'border-emerald-500/45 bg-emerald-500/10'
-              : 'border-red-500/45 bg-red-500/10'
+              ? 'border-emerald-500/40 bg-emerald-500/10'
+              : 'border-red-500/40 bg-red-500/10'
           }`}
         >
           <div
@@ -656,8 +656,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                 aria-label="Download active BTC SURE signal as JPG"
                 className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   downloadedId === spotlight.id
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                    : 'border-[#D4AF37]/45 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                    : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
                 }`}
               >
                 {downloadedId === spotlight.id ? (
@@ -695,7 +695,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           {spotlight.tradeLevels && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
-                <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/25 p-3 space-y-1">
+                <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
                   <div className="text-[11px] text-zinc-400">Entry Price</div>
                   <div className="text-base font-bold text-zinc-100">
                     ${safeFixed(spotlight.tradeLevels.referencePrice)}
@@ -708,7 +708,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                   className={`rounded-xl bg-[#0D0E12] border p-3 space-y-1 ${
                     spotlightStatus === 'SL_HIT'
                       ? 'border-red-400 bg-red-500/15'
-                      : 'border-red-500/35'
+                      : 'border-red-500/32'
                   }`}
                 >
                   <div className="flex items-center justify-between text-[11px] text-red-400 font-semibold">
@@ -726,7 +726,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                   className={`rounded-xl bg-[#0D0E12] border p-3 space-y-1 ${
                     spotlightStatus === 'TP_HIT'
                       ? 'border-emerald-400 bg-emerald-500/15'
-                      : 'border-emerald-500/35'
+                      : 'border-emerald-500/32'
                   }`}
                 >
                   <div className="flex items-center justify-between text-[11px] text-emerald-400 font-semibold">
@@ -751,7 +751,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           )}
         </section>
       ) : (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-5 space-y-2.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
               className={`text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 ${
@@ -783,7 +783,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
       )}
 
       {/* Real SURE Performance Statistics Card */}
-      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             BTC/USD SURE Performance Statistics
@@ -793,7 +793,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-xs">
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-500">Completed</div>
             <div className="text-sm font-bold text-zinc-100">{stats.totalSignals}</div>
           </div>
@@ -809,13 +809,13 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
             <div className="text-[10px] text-amber-300">Ambiguous</div>
             <div className="text-sm font-bold text-amber-300">{stats.ambiguousOutcomes}</div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Win Rate</div>
             <div className="text-sm font-bold text-[#F5D061]">
               {stats.winRatePct != null ? `${stats.winRatePct}%` : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Net PnL</div>
             <div
               className={`text-sm font-bold ${
@@ -831,13 +831,13 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                 : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Avg R:R</div>
             <div className="text-sm font-bold text-zinc-100">
               {stats.avgRiskReward != null ? `1 : ${safeFixed(stats.avgRiskReward)}` : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5">
+          <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5">
             <div className="text-[10px] text-zinc-400">Avg Duration</div>
             <div className="text-sm font-bold text-zinc-100">
               {formattedAvgDuration}
@@ -848,7 +848,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
 
       {/* Mandatory Strict SURE Gates */}
       {!isNewsPaused && checks.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -867,8 +867,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                 key={chk.label}
                 className={`rounded-xl border p-3 flex items-start gap-2.5 ${
                   chk.passed
-                    ? 'border-emerald-500/25 bg-emerald-500/5'
-                    : 'border-amber-500/25 bg-amber-500/5'
+                    ? 'border-emerald-500/22 bg-emerald-500/5'
+                    : 'border-amber-500/22 bg-amber-500/5'
                 }`}
               >
                 {chk.passed ? (
@@ -897,7 +897,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
 
       {/* Live 11-Indicator Telemetry Snapshot */}
       {!isNewsPaused && !isFeedUnavailable && evalData && evalData.all11Indicators.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-display font-semibold text-[#F5D061]">
               Live 11-Indicator Scanner Telemetry (5M Closed Snapshot)
@@ -912,7 +912,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                 ([k]) => k !== 'ClusterWeight'
               );
               return (
-                <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5 space-y-1 min-w-0">
+                <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-zinc-300 font-semibold truncate">{ind.name}</span>
                     <span
@@ -952,7 +952,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
         </div>
 
         {formattedHistoryItems.length === 0 ? (
-          <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-6 text-center text-xs text-zinc-400">
+          <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-6 text-center text-xs text-zinc-400">
             No BTC/USD SURE signals recorded yet. Confirmed high-quality setups (≥ 79/100) during London & New York sessions and TP HIT / SL HIT / AMBIGUOUS outcomes appear here automatically.
           </div>
         ) : (
@@ -968,7 +968,7 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
               }) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-3.5 flex items-center justify-between gap-3"
+                  className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1037,8 +1037,8 @@ export const BtcSureSignalsView = memo(function BtcSureSignalsView({
                       title="Download Signal JPG"
                       className={`min-h-[40px] px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                         downloadedId === item.id
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                          : 'border-[#D4AF37]/35 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400'
+                          : 'border-[#D4AF37]/30 bg-[#181A20] text-[#F5D061] hover:bg-[#D4AF37]/15'
                       }`}
                     >
                       {downloadedId === item.id ? (

@@ -20,10 +20,10 @@ export const SureIconBadge = memo(function SureIconBadge({
   if (variant === 'header') {
     return (
       <span
-        className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-b from-[#1E1A11] via-[#12100B] to-[#08090C] border border-[#D4AF37]/65 shadow-[inset_0_1px_0_rgba(245,208,97,0.32),0_6px_16px_-6px_rgba(212,175,55,0.4)] shrink-0 select-none ${className}`}
+        className={`relative inline-flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-b from-[#1E1A11] via-[#12100B] to-[#08090C] border border-[#D4AF37]/45 shadow-[inset_0_1px_0_rgba(245,208,97,0.32),0_6px_16px_-6px_rgba(212,175,55,0.4)] shrink-0 select-none ${className}`}
         aria-hidden="true"
       >
-        <span className="absolute inset-[2px] rounded-[9px] border border-[#D4AF37]/20 pointer-events-none" />
+        <span className="absolute inset-[2px] rounded-[9px] border border-[#D4AF37]/30 pointer-events-none" />
         <svg
           viewBox="0 0 28 28"
           className="w-6 h-6"
@@ -58,7 +58,7 @@ export const SureIconBadge = memo(function SureIconBadge({
       ? 'bg-[#06130E]/90 border-emerald-400/35'
       : active
       ? 'bg-[#090A0E]/95 border-[#09090B]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-      : 'bg-[#07080B]/95 border-[#D4AF37]/35';
+      : 'bg-[#07080B]/95 border-[#D4AF37]/30';
 
   return (
     <span

@@ -80,7 +80,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
       {/* Separated Indicator Configuration Card */}
       <section
         aria-label="Indicator Configuration"
-        className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3"
+        className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#D4AF37]/20">
           <div>
@@ -101,7 +101,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
               disabled={allEnabled}
               className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 allEnabled
-                  ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-400'
+                  ? 'bg-emerald-500/15 border border-emerald-500/32 text-emerald-400'
                   : 'bg-[#D4AF37] text-[#09090B] hover:bg-[#F5D061]'
               }`}
             >
@@ -111,7 +111,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
             <button
               type="button"
               onClick={() => setSheetOpen(true)}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/40 text-[#F5D061] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/35 text-[#F5D061] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Configure</span>
@@ -124,7 +124,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
           {categorySummaries.map((cat) => (
             <div
               key={cat.key}
-              className="rounded-xl border border-[#D4AF37]/22 bg-[#0C0D11]/80 px-2.5 py-2 flex items-center justify-between gap-1.5"
+              className="rounded-xl border border-[#D4AF37]/20 bg-[#0C0D11]/80 px-2.5 py-2 flex items-center justify-between gap-1.5"
             >
               <span className="text-[11px] text-zinc-400 truncate">{cat.label}</span>
               <span
@@ -139,7 +139,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
         </div>
 
         {/* Subtle Inner-Bordered Summary of Active Indicators */}
-        <div className="rounded-xl border border-[#D4AF37]/22 bg-[#0C0D11]/60 px-3 py-2.5">
+        <div className="rounded-xl border border-[#D4AF37]/20 bg-[#0C0D11]/60 px-3 py-2.5">
           {enabledNames.length > 0 ? (
             <p className="text-xs text-zinc-400 leading-relaxed line-clamp-3">
               {enabledNames.join(' · ')}
@@ -160,7 +160,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
           aria-modal="true"
           aria-label="Configure Technical Indicators"
         >
-          <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121318] border border-[#D4AF37]/40 shadow-[0_16px_48px_-16px_rgba(212,175,55,0.28)] overflow-hidden">
+          <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121318] border border-[#D4AF37]/35 shadow-[0_16px_48px_-16px_rgba(212,175,55,0.28)] overflow-hidden">
             {/* Drag Handle on mobile */}
             <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
               <div className="w-10 h-1 rounded-full bg-[#D4AF37]/45" />
@@ -183,7 +183,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
                   disabled={allEnabled}
                   className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     allEnabled
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/28'
                       : 'bg-[#D4AF37] text-[#09090B] hover:bg-[#F5D061]'
                   }`}
                 >
@@ -231,7 +231,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
             </div>
 
             {/* Category Quick Actions */}
-            <div className="flex items-center justify-between px-4 py-2 bg-[#0F1015] border-b border-[#D4AF37]/15 text-xs">
+            <div className="flex items-center justify-between px-4 py-2 bg-[#0F1015] border-b border-[#D4AF37]/20 text-xs">
               <span className="text-zinc-400">
                 {categoryEnabledCount} / {categoryDefs.length} active in {activeCategory}
               </span>
@@ -254,7 +254,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
             </div>
 
             {/* Indicator List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-[#D4AF37]/15">
+            <div className="flex-1 overflow-y-auto divide-y divide-white/[0.07]">
               {categoryDefs.map((def) => {
                 const cfg = indicatorById.get(def.id)!;
                 const isExpanded = expandedParamId === def.id;
@@ -306,7 +306,7 @@ export const IndicatorSelector = memo(function IndicatorSelector({
                           return (
                             <div
                               key={spec.key}
-                              className="flex items-center justify-between gap-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/25 px-3 py-2"
+                              className="flex items-center justify-between gap-2 rounded-xl bg-[#181A20] border border-[#D4AF37]/18 px-3 py-2"
                             >
                               <span className="text-xs text-zinc-300">{spec.label}</span>
                               <div className="flex items-center gap-1.5">

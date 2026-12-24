@@ -1321,7 +1321,7 @@ export default function App() {
             >
               <span
                 className={`w-7 h-7 rounded-full bg-black overflow-hidden flex items-center justify-center shrink-0 ${
-                  activeMarket === 'BTCUSD' ? '' : 'border border-[#D4AF37]/45'
+                  activeMarket === 'BTCUSD' ? '' : 'border border-[#D4AF37]/30'
                 }`}
               >
                 <img
@@ -1353,7 +1353,7 @@ export default function App() {
               <div
                 role="menu"
                 aria-label="Select Market"
-                className="absolute left-0 top-[50px] z-50 w-68 rounded-2xl border border-[#D4AF37]/45 bg-[#121318] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.85)] p-1.5 space-y-1"
+                className="absolute left-0 top-[50px] z-50 w-68 rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.85)] p-1.5 space-y-1"
               >
                 <button
                   type="button"
@@ -1362,12 +1362,12 @@ export default function App() {
                   onClick={() => handleSelectMarket('XAUUSD')}
                   className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                     activeMarket === 'XAUUSD'
-                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/45'
+                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/30'
                       : 'border border-transparent hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-7 h-7 rounded-full bg-black border border-[#D4AF37]/45 overflow-hidden flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-full bg-black border border-[#D4AF37]/30 overflow-hidden flex items-center justify-center shrink-0">
                       <img
                         src="/assets/aistudio/IMG_20261206_205322_bcaa87c1.png"
                         alt="XAUUSD"
@@ -1396,7 +1396,7 @@ export default function App() {
                   onClick={() => handleSelectMarket('BTCUSD')}
                   className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                     activeMarket === 'BTCUSD'
-                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/45'
+                      ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/30'
                       : 'border border-transparent hover:bg-white/[0.04]'
                   }`}
                 >
@@ -1443,13 +1443,13 @@ export default function App() {
           <div
             className={`pointer-events-auto max-w-2xl mx-auto rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md shadow-[0_18px_42px_-10px_rgba(0,0,0,0.85)] ${
               bannerAlert.kind === 'TEST'
-                ? 'border-[#D4AF37]/70 bg-[#14120B]/95 text-[#F5D061]'
+                ? 'border-[#D4AF37]/45 bg-[#14120B]/95 text-[#F5D061]'
                 : bannerAlert.kind === 'AMBIGUOUS'
-                ? 'border-amber-500/65 bg-[#1A160B]/95 text-amber-300'
+                ? 'border-amber-500/35 bg-[#1A160B]/95 text-amber-300'
                 : bannerAlert.kind === 'TP_HIT' ||
                   (bannerAlert.kind === 'NEW' && bannerAlert.entry?.direction === 'BUY')
-                ? 'border-emerald-500/65 bg-[#0D1A15]/95 text-emerald-300'
-                : 'border-red-500/65 bg-[#1B0E10]/95 text-red-300'
+                ? 'border-emerald-500/35 bg-[#0D1A15]/95 text-emerald-300'
+                : 'border-red-500/35 bg-[#1B0E10]/95 text-red-300'
             }`}
           >
             <div className="flex items-start sm:items-center gap-2 text-xs font-mono min-w-0 flex-1">
@@ -1686,7 +1686,7 @@ export default function App() {
                   ? 'border-red-400/75 bg-gradient-to-b from-red-500/30 via-red-900/45 to-[#16080A] text-red-100 shadow-[inset_0_1px_0_rgba(252,165,165,0.28),0_4px_16px_-5px_rgba(239,68,68,0.5)]'
                   : activeTab === 'SURE'
                   ? 'border-[#FFE699]/85 bg-gradient-to-b from-[#F8D978] via-[#D4AF37] to-[#9B7516] text-[#09090B] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_18px_-4px_rgba(212,175,55,0.65)]'
-                  : 'border-[#D4AF37]/65 bg-gradient-to-b from-[#1E1A11] via-[#12100B] to-[#08090C] text-[#F5D061] hover:border-[#F5D061]/85 hover:from-[#262015] shadow-[inset_0_1px_0_rgba(245,208,97,0.26),0_4px_14px_-6px_rgba(212,175,55,0.38)]'
+                  : 'border-[#D4AF37]/45 bg-gradient-to-b from-[#1E1A11] via-[#12100B] to-[#08090C] text-[#F5D061] hover:border-[#F5D061]/75 hover:from-[#262015] shadow-[inset_0_1px_0_rgba(245,208,97,0.22),0_4px_14px_-6px_rgba(212,175,55,0.32)]'
               }`}
             >
               <span

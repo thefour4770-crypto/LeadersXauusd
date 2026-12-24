@@ -21,7 +21,7 @@ export function JpgPreviewModal({ rendered, onClose }: JpgPreviewModalProps) {
       aria-modal="true"
       aria-label="Exported Report Image Preview"
     >
-      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121318] border border-[#D4AF37]/35 overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121318] border border-[#D4AF37]/30 overflow-hidden">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#D4AF37]/20">
           <div className="min-w-0">
@@ -55,7 +55,7 @@ export function JpgPreviewModal({ rendered, onClose }: JpgPreviewModalProps) {
           <img
             src={rendered.dataUrl}
             alt={rendered.filename}
-            className="w-full h-auto rounded-xl border border-[#D4AF37]/25 select-auto"
+            className="w-full h-auto rounded-xl border border-[#D4AF37]/18 select-auto"
           />
         </div>
       </div>

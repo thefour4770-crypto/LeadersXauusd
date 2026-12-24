@@ -39,7 +39,7 @@ function getClassificationStyle(classification: SignalClassification) {
     case 'BUY':
       return {
         text: 'text-emerald-400',
-        border: 'border-emerald-500/35',
+        border: 'border-emerald-500/32',
         bg: 'bg-emerald-500/10',
         meaning: 'Calculated market conditions indicate an upward directional bias.',
         Icon: TrendingUp,
@@ -47,7 +47,7 @@ function getClassificationStyle(classification: SignalClassification) {
     case 'SELL':
       return {
         text: 'text-red-400',
-        border: 'border-red-500/35',
+        border: 'border-red-500/32',
         bg: 'bg-red-500/10',
         meaning: 'Calculated market conditions indicate a downward directional bias.',
         Icon: TrendingDown,
@@ -55,7 +55,7 @@ function getClassificationStyle(classification: SignalClassification) {
     case 'HOLD':
       return {
         text: 'text-[#F5D061]',
-        border: 'border-[#D4AF37]/40',
+        border: 'border-[#D4AF37]/35',
         bg: 'bg-[#D4AF37]/10',
         meaning: 'Market direction is unclear, indicators disagree, or available evidence is insufficient.',
         Icon: Minus,
@@ -162,7 +162,7 @@ export function BtcAnalysisResultView({
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] px-3 rounded-xl bg-[#121318] border border-[#D4AF37]/30 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2 hover:border-[#D4AF37]/60 hover:text-[#F5D061] transition-colors"
+          className="min-h-[44px] px-3 rounded-xl bg-[#121318] border border-[#D4AF37]/30 text-zinc-200 text-xs font-semibold inline-flex items-center gap-2 hover:border-[#D4AF37]/55 hover:text-[#F5D061] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{backLabel}</span>
@@ -185,13 +185,13 @@ export function BtcAnalysisResultView({
       </div>
 
       {exportedFile && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between gap-2">
+        <div className="rounded-xl border border-emerald-500/28 bg-emerald-500/10 px-3.5 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between gap-2">
           <span className="truncate">Saved locally: {exportedFile}</span>
         </div>
       )}
 
       {exportError && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
+        <div className="rounded-xl border border-red-500/28 bg-red-500/10 px-3.5 py-2 text-xs text-red-300">
           JPG export failed: {exportError}
         </div>
       )}
@@ -239,7 +239,7 @@ export function BtcAnalysisResultView({
         </div>
 
         {/* Signal Confidence & Multi-Timeframe Indicator Agreement Meter */}
-        <div className="rounded-xl border border-[#D4AF37]/25 bg-[#0D0E12]/90 p-3.5 space-y-2.5">
+        <div className="rounded-xl border border-[#D4AF37]/20 bg-[#0D0E12]/90 p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-zinc-200">Signal Confidence</span>
@@ -313,7 +313,7 @@ export function BtcAnalysisResultView({
       </section>
 
       {/* Educational Notice */}
-      <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 flex items-start gap-3">
+      <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 flex items-start gap-3">
         <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
         <p className="text-xs text-zinc-300 leading-relaxed">
           BUY, SELL, and HOLD are educational market-condition classifications computed strictly from historical BTC/USD price and indicator math. Calculated SL/TP reference levels are derived from ATR volatility and swing structure, not personalized financial advice.
@@ -322,7 +322,7 @@ export function BtcAnalysisResultView({
 
       {/* Calculated SL & Single TP Reference Levels */}
       {report.tradeLevels ? (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-display font-semibold text-[#F5D061]">
               Entry, Stop Loss & Single Take Profit ({displayAction})
@@ -333,7 +333,7 @@ export function BtcAnalysisResultView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono tabular-nums">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/25 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="text-[11px] text-zinc-400">Entry Price</div>
               <div className="text-base font-bold text-zinc-100">
                 ${safeFixed(report.tradeLevels.referencePrice)}
@@ -341,7 +341,7 @@ export function BtcAnalysisResultView({
               <div className="text-[10px] text-zinc-500">Spot BTC/USD at generation</div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-red-500/30 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-red-500/28 p-3 space-y-1">
               <div className="text-[11px] text-red-400 font-semibold">Stop Loss (SL)</div>
               <div className="text-base font-bold text-red-400">
                 ${safeFixed(report.tradeLevels.stopLoss)}
@@ -351,7 +351,7 @@ export function BtcAnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/30 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-emerald-500/28 p-3 space-y-1">
               <div className="text-[11px] text-emerald-400 font-semibold">Take Profit (TP)</div>
               <div className="text-base font-bold text-emerald-400">
                 ${safeFixed(report.tradeLevels.takeProfit1)}
@@ -369,7 +369,7 @@ export function BtcAnalysisResultView({
           </p>
         </section>
       ) : (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-1.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-1.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Entry, SL & Single TP Withheld ({displayAction})
           </h2>
@@ -381,7 +381,7 @@ export function BtcAnalysisResultView({
 
       {/* 100-Point Setup Score + 1H / 15M / 5M / 1M Strict Multi-Timeframe Pipeline */}
       {strat && (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-4">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-display font-semibold text-[#F5D061]">
@@ -397,7 +397,7 @@ export function BtcAnalysisResultView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">1H · Major Market Trend</span>
                 <span className={strat.trend1H.bias === 'BULLISH' ? 'text-emerald-400' : strat.trend1H.bias === 'BEARISH' ? 'text-red-400' : 'text-[#F5D061]'}>
@@ -410,7 +410,7 @@ export function BtcAnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">15M · Market Structure</span>
                 <span className={strat.structure15M.agreesWith1H ? 'text-emerald-400' : 'text-amber-400'}>
@@ -423,7 +423,7 @@ export function BtcAnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">5M · Entry Setup</span>
                 <span className={strat.setup5M.setupComplete ? 'text-emerald-400' : 'text-amber-400'}>
@@ -436,7 +436,7 @@ export function BtcAnalysisResultView({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1">
               <div className="flex items-center justify-between font-mono font-semibold">
                 <span className="text-zinc-200">1M · Final Closed Confirmation</span>
                 <span className={strat.confirmation1M.confirmed ? 'text-emerald-400' : 'text-amber-400'}>
@@ -452,7 +452,7 @@ export function BtcAnalysisResultView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {strat.scoreBreakdown.map((item) => (
-              <div key={item.category} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5 space-y-1">
+              <div key={item.category} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-mono">
                   <span className="text-zinc-300 truncate">{item.category}</span>
                   <span className={item.passed ? 'text-emerald-400 font-bold' : 'text-zinc-300 font-bold'}>
@@ -476,7 +476,7 @@ export function BtcAnalysisResultView({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-[11px] font-mono">
                 {strat.all11Indicators.map((ind) => (
-                  <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-2.5 space-y-0.5">
+                  <div key={ind.id} className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-2.5 space-y-0.5">
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-zinc-300 font-semibold truncate">{ind.name}</span>
                       <span
@@ -502,7 +502,7 @@ export function BtcAnalysisResultView({
 
       {/* Anti-Fake-Signal Filter Gates */}
       {report.signalQualityChecks && report.signalQualityChecks.length > 0 && (
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
@@ -521,8 +521,8 @@ export function BtcAnalysisResultView({
                 key={gate.label}
                 className={`rounded-xl border p-3 flex items-start gap-2.5 ${
                   gate.passed
-                    ? 'border-emerald-500/25 bg-emerald-500/5'
-                    : 'border-amber-500/30 bg-amber-500/5'
+                    ? 'border-emerald-500/22 bg-emerald-500/5'
+                    : 'border-amber-500/28 bg-amber-500/5'
                 }`}
               >
                 {gate.passed ? (
@@ -551,7 +551,7 @@ export function BtcAnalysisResultView({
 
       {/* Combined Summary Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Combined Multi-Timeframe Synthesis
           </h2>
@@ -570,7 +570,7 @@ export function BtcAnalysisResultView({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Reasons, Agreements & Disagreements
           </h2>
@@ -616,12 +616,12 @@ export function BtcAnalysisResultView({
 
       {/* Support & Resistance + Uncertainty */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Calculated Support & Resistance Levels
           </h2>
           <div className="grid grid-cols-2 gap-3 font-mono tabular-nums">
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1.5">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1.5">
               <div className="text-[11px] text-emerald-400 font-semibold">Calculated Support</div>
               {report.supportLevels.length > 0 ? (
                 report.supportLevels.map((lvl) => (
@@ -633,7 +633,7 @@ export function BtcAnalysisResultView({
                 <div className="text-xs text-zinc-500">None detected in lookback</div>
               )}
             </div>
-            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/22 p-3 space-y-1.5">
+            <div className="rounded-xl bg-[#0D0E12] border border-[#D4AF37]/20 p-3 space-y-1.5">
               <div className="text-[11px] text-red-400 font-semibold">Calculated Resistance</div>
               {report.resistanceLevels.length > 0 ? (
                 report.resistanceLevels.map((lvl) => (
@@ -651,7 +651,7 @@ export function BtcAnalysisResultView({
           </p>
         </section>
 
-        <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
+        <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-2.5">
           <h2 className="text-sm font-display font-semibold text-[#F5D061]">
             Uncertainty & Risk Context
           </h2>
@@ -686,7 +686,7 @@ export function BtcAnalysisResultView({
             return (
               <div
                 key={tf.timeframe}
-                className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden"
+                className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden"
               >
                 <button
                   type="button"
@@ -717,21 +717,21 @@ export function BtcAnalysisResultView({
                 {isOpen && (
                   <div className="px-4 pb-4 pt-2 border-t border-[#D4AF37]/20 space-y-3">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
-                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/22">
+                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/20">
                         <div className="text-[10px] text-zinc-500">Latest Close</div>
                         <div className="text-zinc-100 font-semibold">${safeFixed(tf.latestClose)}</div>
                       </div>
-                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/22">
+                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/20">
                         <div className="text-[10px] text-zinc-500">Trend / Momentum</div>
                         <div className="text-zinc-100 font-semibold">
                           {safeFixed(tf.trendScore, 2, '0.00')} / {safeFixed(tf.momentumScore, 2, '0.00')}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/22">
+                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/20">
                         <div className="text-[10px] text-zinc-500">Volatility</div>
                         <div className="text-zinc-100 truncate">{tf.volatilityState}</div>
                       </div>
-                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/22">
+                      <div className="rounded-xl bg-[#0C0D11] p-2.5 border border-[#D4AF37]/20">
                         <div className="text-[10px] text-zinc-500">Volume</div>
                         <div className="text-zinc-100 truncate">{tf.volumeState}</div>
                       </div>
@@ -741,7 +741,7 @@ export function BtcAnalysisResultView({
                       Candles analyzed: {tf.candleCount} · Freshness: {tf.freshness} · {tf.volumeNote}
                     </p>
 
-                    <div className="overflow-x-auto rounded-xl border border-[#D4AF37]/25">
+                    <div className="overflow-x-auto rounded-xl border border-[#D4AF37]/18">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-[#0C0D11] text-zinc-400 border-b border-[#D4AF37]/20">
@@ -751,7 +751,7 @@ export function BtcAnalysisResultView({
                             <th className="py-2 px-3 font-medium text-right">Bias</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#D4AF37]/15">
+                        <tbody className="divide-y divide-white/[0.07]">
                           {tf.indicatorResults.map((ind) => {
                             const bColor =
                               ind.bias === 'BUY'

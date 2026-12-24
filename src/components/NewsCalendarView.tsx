@@ -14,7 +14,7 @@ interface NewsCalendarViewProps {
 function ForexFactoryRedImpactIcon() {
   return (
     <span
-      className="inline-flex items-end gap-[2px] h-3.5 px-1.5 py-0.5 rounded bg-red-600/15 border border-red-500/45"
+      className="inline-flex items-end gap-[2px] h-3.5 px-1.5 py-0.5 rounded bg-red-600/15 border border-red-500/40"
       title="High Impact (RED)"
     >
       <span className="w-[3px] h-2 bg-red-500 rounded-[1px]" />
@@ -110,7 +110,7 @@ const EventRow = memo(function EventRow({
         </div>
 
         {/* Actual | Forecast | Previous */}
-        <div className="sm:col-span-4 grid grid-cols-3 gap-2 pt-1.5 sm:pt-0 border-t border-[#D4AF37]/15 sm:border-t-0 sm:text-right">
+        <div className="sm:col-span-4 grid grid-cols-3 gap-2 pt-1.5 sm:pt-0 border-t border-[#D4AF37]/20 sm:border-t-0 sm:text-right">
           <MetricCell label="Actual" value={event.actual} highlight />
           <MetricCell label="Forecast" value={event.forecast} />
           <MetricCell label="Previous" value={event.previous} />
@@ -154,7 +154,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
   return (
     <div className="space-y-4 pb-6">
       {/* Header Bar — Automatic Locked Scope (NO manual filter controls) */}
-      <section className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
+      <section className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -192,7 +192,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
               onClick={onRefresh}
               disabled={refreshing}
               aria-label="Refresh economic calendar"
-              className="min-h-[44px] px-3 rounded-xl border border-[#D4AF37]/30 bg-[#181A20] text-xs font-semibold text-zinc-200 hover:border-[#D4AF37]/60 hover:text-[#F5D061] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="min-h-[44px] px-3 rounded-xl border border-[#D4AF37]/30 bg-[#181A20] text-xs font-semibold text-zinc-200 hover:border-[#D4AF37]/55 hover:text-[#F5D061] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -202,7 +202,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
 
         {/* Centralized Blocking / Safe Fallback Status Notice */}
         {(error || calendar?.dataStatusWarning) && (
-          <div className="rounded-xl border border-red-500/55 bg-red-950/45 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-red-200">
+          <div className="rounded-xl border border-red-500/28 bg-red-950/45 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-red-200">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="font-mono font-bold text-red-400">
@@ -228,7 +228,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
         )}
 
         {protection && !protection.blocked && protection.warningActive && (
-          <div className="rounded-xl border border-red-500/65 bg-red-950/40 px-3.5 py-2.5 shadow-[0_0_18px_-6px_rgba(239,68,68,0.5)] flex items-start gap-2.5 text-xs">
+          <div className="rounded-xl border border-red-500/35 bg-red-950/40 px-3.5 py-2.5 shadow-[0_0_18px_-6px_rgba(239,68,68,0.5)] flex items-start gap-2.5 text-xs">
             <Clock className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="font-mono font-bold text-red-400 tracking-wide">
@@ -251,7 +251,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
           ))}
         </div>
       ) : !calendar ? (
-        <section className="rounded-2xl border border-red-500/40 bg-[#121318] p-6 text-center space-y-2">
+        <section className="rounded-2xl border border-red-500/35 bg-[#121318] p-6 text-center space-y-2">
           <div className="text-sm font-display font-bold text-red-400">
             Economic Calendar Unavailable
           </div>
@@ -262,7 +262,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
       ) : (
         <div className="space-y-3">
           {/* Top-Center Year Header Required by Spec */}
-          <div className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 text-center space-y-1">
+          <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] px-4 py-3 text-center space-y-1">
             <div className="text-2xl sm:text-3xl font-display font-bold tracking-[0.16em] text-[#F5D061] tabular-nums">
               {calendar.yearHeader}
             </div>
@@ -287,7 +287,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
           {calendar.days.map((day) => (
             <section
               key={day.dateKey}
-              className="rounded-2xl border border-[#D4AF37]/35 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden"
+              className="rounded-2xl border border-[#D4AF37]/30 bg-[#121318] shadow-[0_8px_24px_-16px_rgba(212,175,55,0.22)] overflow-hidden"
             >
               <header className="px-4 py-2.5 bg-[#181A20] border-b border-[#D4AF37]/20 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -311,7 +311,7 @@ export const NewsCalendarView = memo(function NewsCalendarView({
                   No scheduled USD red high-impact events on this date.
                 </div>
               ) : (
-                <div className="divide-y divide-[#D4AF37]/15">
+                <div className="divide-y divide-white/[0.07]">
                   {day.events.map((ev) => (
                     <EventRow
                       key={ev.id}

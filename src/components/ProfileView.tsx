@@ -42,9 +42,9 @@ export const ProfileView = memo(function ProfileView() {
             </div>
 
             {/* User Identity & Status Card */}
-            <div className="rounded-3xl bg-white border border-[#D4AF37]/40 shadow-[0_12px_32px_-16px_rgba(140,100,5,0.18)] p-6 sm:p-8 space-y-6">
+            <div className="rounded-3xl bg-white border border-[#D4AF37]/35 shadow-[0_12px_32px_-16px_rgba(140,100,5,0.18)] p-6 sm:p-8 space-y-6">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/50 shadow-sm flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/45 shadow-sm flex items-center justify-center overflow-hidden shrink-0">
                   <img
                     src="/assets/aistudio/images_0b890af9.png"
                     alt="LEADERS XAUUSD"
@@ -96,9 +96,9 @@ export const ProfileView = memo(function ProfileView() {
 
             {/* Optional Install App Card (shown only outside iframes when installable or on iOS) */}
             {showInstallCard && (
-              <div className="rounded-3xl bg-white border border-[#D4AF37]/40 shadow-[0_12px_30px_-16px_rgba(140,100,5,0.16)] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="rounded-3xl bg-white border border-[#D4AF37]/28 shadow-[0_14px_34px_-20px_rgba(140,100,5,0.15)] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/45 flex items-center justify-center shrink-0">
+                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/35 flex items-center justify-center shrink-0">
                     <Download className="w-5 h-5 text-[#8E6603]" />
                   </span>
                   <div className="min-w-0">
@@ -125,14 +125,14 @@ export const ProfileView = memo(function ProfileView() {
             )}
 
             {/* Menu Card: Developer Info */}
-            <div className="rounded-3xl bg-white border border-[#D4AF37]/40 shadow-[0_12px_30px_-16px_rgba(140,100,5,0.16)] overflow-hidden">
+            <div className="rounded-3xl bg-white border border-[#D4AF37]/28 shadow-[0_14px_34px_-20px_rgba(140,100,5,0.15)] overflow-hidden">
               <button
                 type="button"
                 onClick={handleOpenDevInfo}
                 className="w-full min-h-[68px] px-6 py-4 flex items-center justify-between gap-4 hover:bg-[#FCF8EC] active:bg-[#F7EED6] transition-colors text-left cursor-pointer"
               >
                 <div className="flex items-center gap-4 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/45 flex items-center justify-center shrink-0">
+                  <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] border border-[#D4AF37]/35 flex items-center justify-center shrink-0">
                     <Code2 className="w-5 h-5 text-[#8E6603]" />
                   </span>
                   <div className="min-w-0">

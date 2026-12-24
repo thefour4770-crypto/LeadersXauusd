@@ -45,7 +45,7 @@ export const DeveloperInfoView = memo(function DeveloperInfoView({
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white border border-[#D4AF37]/35 text-[#09090B] hover:border-[#B8860B] hover:bg-[#FCF8EE] shadow-[0_6px_16px_-8px_rgba(140,100,5,0.16)] transition-colors cursor-pointer"
+          className="min-h-[44px] inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white border border-[#D4AF37]/28 text-[#09090B] hover:border-[#B8860B]/60 hover:bg-[#FCF8EE] shadow-[0_6px_18px_-10px_rgba(140,100,5,0.16)] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 text-[#9A7209]" />
           <span className="text-sm font-display font-semibold">Back to Profile</span>
@@ -75,7 +75,7 @@ export const DeveloperInfoView = memo(function DeveloperInfoView({
         {DEVELOPERS.map((dev) => (
           <article
             key={dev.code}
-            className="rounded-3xl bg-gradient-to-b from-[#FFFFFF] to-[#FDF9EE] border border-[#D4AF37]/40 shadow-[0_12px_32px_-16px_rgba(140,100,5,0.18)] p-6 sm:p-7 flex flex-col justify-between gap-6"
+            className="rounded-3xl bg-gradient-to-b from-[#FFFFFF] to-[#FDF9EE] border border-[#D4AF37]/28 shadow-[0_16px_38px_-20px_rgba(140,100,5,0.16)] p-6 sm:p-7 flex flex-col justify-between gap-6"
           >
             <div>
               <div className="flex items-center justify-between gap-2 mb-4">
@@ -90,7 +90,7 @@ export const DeveloperInfoView = memo(function DeveloperInfoView({
               </h2>
             </div>
 
-            <div className="pt-4 border-t border-[#D4AF37]/25 space-y-2.5">
+            <div className="pt-4 border-t border-[#D4AF37]/18 space-y-2.5">
               <p className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#71717A]">
                 CONTACT
               </p>
@@ -98,10 +98,10 @@ export const DeveloperInfoView = memo(function DeveloperInfoView({
               <a
                 href={dev.phoneHref}
                 aria-label={`Call ${dev.name} at ${dev.phoneDisplay}`}
-                className="min-h-[48px] w-full rounded-2xl bg-white hover:bg-[#09090B] group border border-[#D4AF37]/40 hover:border-[#09090B] px-4 py-3 flex items-center justify-between gap-3 shadow-sm transition-colors"
+                className="min-h-[48px] w-full rounded-2xl bg-white hover:bg-[#09090B] group border border-[#D4AF37]/30 hover:border-[#09090B] px-4 py-3 flex items-center justify-between gap-3 shadow-sm transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] group-hover:from-[#D4AF37] group-hover:to-[#B8860B] border border-[#D4AF37]/40 flex items-center justify-center shrink-0 transition-colors">
+                  <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FBF5E3] to-[#F3E5BE] group-hover:from-[#D4AF37] group-hover:to-[#B8860B] border border-[#D4AF37]/35 flex items-center justify-center shrink-0 transition-colors">
                     <Phone className="w-4 h-4 text-[#8E6603] group-hover:text-[#09090B] transition-colors" />
                   </span>
                   <span className="font-mono font-semibold text-sm sm:text-[15px] text-[#09090B] group-hover:text-white tracking-tight truncate transition-colors">

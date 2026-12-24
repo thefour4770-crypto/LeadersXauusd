@@ -50,8 +50,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       return (
         <div className="min-h-screen w-full bg-[#09090B] text-[#F4F4F5] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-[#D4AF37]/35 bg-[#121318] p-6 space-y-4 text-center shadow-2xl">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/40 flex items-center justify-center text-red-400">
+          <div className="max-w-md w-full rounded-2xl border border-[#D4AF37]/30 bg-[#121318] p-6 space-y-4 text-center shadow-2xl">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/35 flex items-center justify-center text-red-400">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
