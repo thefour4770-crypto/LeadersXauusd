@@ -87,7 +87,12 @@ function makeTrendCandles(params: {
   for (let i = 0; i < count; i++) {
     const t = startTime + i * tfSeconds;
     const wave = Math.sin(i * 0.45) * 1.4;
-    let delta = step + wave * 0.35;
+    let delta =
+      mode === 'TREND' && tfSeconds >= 3600
+        ? i % 2 === 1
+          ? step * 5.0
+          : -step * 3.0
+        : step + wave * 0.35;
     let vol = 1_500 + (i % 7) * 200;
 
     if (mode === 'STRUCTURE_15M') {
@@ -3213,3 +3218,52 @@ test('52. 1.0R partial TP books 50%, moves SL to breakeven, and settles blended 
   assert.equal(partialOnly.partialTpPnlPoints, 5);
 });
 
+test('53. XAU SURE blocks 1H RSI overbought (>67) BUY and oversold (<33) SELL exhaustion chases', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  const bull = buildBullishDatasets(3780);
+  const startBull = bull.datasets.tf1H.candles[0].close;
+  const ob1H = bull.datasets.tf1H.candles.map((c, idx) => {
+    const close = Number((startBull + idx * 0.42).toFixed(2));
+    return {
+      ...c,
+      open: Number((close - 0.3).toFixed(2)),
+      high: Number((close + 0.25).toFixed(2)),
+      low: Number((close - 0.35).toFixed(2)),
+      close,
+    };
+  });
+  const resOb = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bull.datasets, tf1H: makeDataset('1H', ob1H) },
+    quote: bull.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(resOb.evaluation.action, 'BUY');
+  assert.equal(resOb.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resOb.evaluation.mandatoryGates[5].detail.includes('1H RSI overbought exhaustion'));
+
+  const bear = buildBearishDatasets(3780);
+  const startBear = bear.datasets.tf1H.candles[0].close;
+  const os1H = bear.datasets.tf1H.candles.map((c, idx) => {
+    const close = Number((startBear - idx * 0.42).toFixed(2));
+    return {
+      ...c,
+      open: Number((close + 0.3).toFixed(2)),
+      high: Number((close + 0.35).toFixed(2)),
+      low: Number((close - 0.25).toFixed(2)),
+      close,
+    };
+  });
+  const resOs = evaluateStrictMultiTimeframeStrategy({
+    datasets: { ...bear.datasets, tf1H: makeDataset('1H', os1H) },
+    quote: bear.quote,
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: NOW_MS,
+  });
+  assert.notEqual(resOs.evaluation.action, 'SELL');
+  assert.equal(resOs.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resOs.evaluation.mandatoryGates[5].detail.includes('1H RSI oversold exhaustion'));
+});

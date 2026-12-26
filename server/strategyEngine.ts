@@ -1389,9 +1389,10 @@ export function evaluateStrictMultiTimeframeStrategy(
   const plusDI1H = lastNonNull(adx1H.plusDI).value;
   const minusDI1H = lastNonNull(adx1H.minusDI).value;
   const atr1H = getLatestAtrSafe(closed1H, 14);
+  const rsi1H = lastNonNull(rsiArray(c1H, 14)).value;
   const emaDist1HInAtr =
     ema21_1H != null && atr1H != null && atr1H > 0 ? Math.abs(price1H - ema21_1H) / atr1H : 0;
-  const climaxExhausted1H = mode === 'SURE' && emaDist1HInAtr > 3.8;
+  const climaxExhausted1H = mode === 'SURE' && emaDist1HInAtr > 2.2;
 
   const emaFastBull1H =
     ema9_1H != null &&
@@ -2541,8 +2542,20 @@ export function evaluateStrictMultiTimeframeStrategy(
   // =========================================================================
   // 7. 100-POINT SCORING & MANDATORY STRICT GATES
   // =========================================================================
+  const rsiExhausted1H =
+    mode === 'SURE' &&
+    rsi1H != null &&
+    ((telemetryDir === 'BULLISH' && rsi1H > 67) || (telemetryDir === 'BEARISH' && rsi1H < 33));
+  const stretchedPenalty1H =
+    mode === 'SURE'
+      ? (emaDist1HInAtr > 1.65 ? 5 : 0) +
+        (rsi1H != null &&
+        ((telemetryDir === 'BULLISH' && rsi1H > 62) || (telemetryDir === 'BEARISH' && rsi1H < 38))
+          ? 4
+          : 0)
+      : 0;
   const rawTotalScore = Math.round(
-    score1H + score15m + score5mSetup + scoreSweepRetest + score1m + scoreVolumeObv + scoreMomentum
+    score1H + score15m + score5mSetup + scoreSweepRetest + score1m + scoreVolumeObv + scoreMomentum - stretchedPenalty1H
   );
   const totalScore = Math.min(effectiveBias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
   const scoreCategory = scoreCategoryFromScore(totalScore);
@@ -2559,6 +2572,7 @@ export function evaluateStrictMultiTimeframeStrategy(
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
     !climaxExhausted1H &&
+    !rsiExhausted1H &&
     (mode === 'ANALYSIS'
       ? (rsi15mOk || macd15mOk) && (rsiMomentumOk1m || macdMomentumOk1m)
       : rsi15mOk && macd15mOk && (rsiMomentumOk1m || macdMomentumOk1m) && notChasing5m);
@@ -2627,6 +2641,11 @@ export function evaluateStrictMultiTimeframeStrategy(
   } else {
     if (climaxExhausted1H) {
       momentumBlockReasons.push(`1H climax exhaustion (${emaDist1HInAtr.toFixed(2)}×ATR from 1H EMA21)`);
+    }
+    if (rsiExhausted1H && rsi1H != null) {
+      momentumBlockReasons.push(
+        `1H RSI ${telemetryDir === 'BULLISH' ? 'overbought' : 'oversold'} exhaustion (${rsi1H.toFixed(1)})`
+      );
     }
     if (!obvAligned5m && !obvAligned1m) {
       momentumBlockReasons.push('5M/1M OBV opposing');

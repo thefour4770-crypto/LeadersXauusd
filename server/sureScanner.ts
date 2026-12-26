@@ -39,9 +39,9 @@ import { sendSureOutcomeWebPush, sendSureSignalWebPush } from './webPushStore.ts
 export const SURE_SCAN_INTERVAL_MS = 60_000;
 const SCAN_SECOND_OFFSET_MS = 3_000; // Scan 3s past each UTC minute close
 const POST_TP_COOLDOWN_MS = 2 * 60_000; // Wait 2m after TP hit before re-entering same direction
-const POST_SL_SAME_DIR_COOLDOWN_MS = 30 * 60_000; // Wait 30m (6x 5m candles) after SL hit before same-direction re-entry
+const POST_SL_SAME_DIR_COOLDOWN_MS = 90 * 60_000; // Wait 90m after SL hit before same-direction re-entry to block back-to-back whipsaws
 const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000; // Wait 15m after any SL hit for whipsaw volatility to settle
-const CONSECUTIVE_SL_COOLDOWN_MS = 60 * 60_000; // Pause 60m after 2 consecutive SL hits to avoid choppy whipsaw
+const CONSECUTIVE_SL_COOLDOWN_MS = 90 * 60_000; // Pause 90m after 2 consecutive SL hits to avoid choppy whipsaw
 
 export function getNextUtcMinuteScanMs(nowMs = Date.now()): number {
   const minuteFloor = Math.floor(nowMs / SURE_SCAN_INTERVAL_MS) * SURE_SCAN_INTERVAL_MS;
@@ -182,19 +182,48 @@ async function getRecoverySpot1mCandlesSince(startSec: number): Promise<Candle[]
     ? null
     : await fetchTradingViewSpotCandles('1m', 300).catch(() => null);
 
-  if (!tvDataset || tvDataset.candles.length === 0) {
-    return recorded;
-  }
-
   const byTime = new Map<number, Candle>();
-  for (const bar of tvDataset.candles) {
-    if (bar.time >= startSec) {
-      byTime.set(bar.time, bar);
+  if (tvDataset && tvDataset.candles.length > 0) {
+    for (const bar of tvDataset.candles) {
+      if (bar.time >= startSec) {
+        byTime.set(bar.time, bar);
+      }
     }
   }
   for (const bar of recorded) {
     byTime.set(bar.time, bar);
   }
+
+  let earliestFineSec = Infinity;
+  for (const t of byTime.keys()) {
+    if (t < earliestFineSec) earliestFineSec = t;
+  }
+
+  // If the server slept/restarted for longer than the 5h 1m candle window, backfill the gap
+  // strictly before earliestFineSec using closed 5m and 15m Spot candles so earlier TP/SL hits are never missed.
+  if (!IS_TEST_ENV && (!Number.isFinite(earliestFineSec) || earliestFineSec > startSec + 300)) {
+    const [ds5m, ds15m] = await Promise.all([
+      fetchTradingViewSpotCandles('5m', 500).catch(() => null),
+      fetchTradingViewSpotCandles('15m', 500).catch(() => null),
+    ]);
+    let earliest5mSec = earliestFineSec;
+    if (ds5m && ds5m.candles.length > 0) {
+      for (const bar of ds5m.candles) {
+        if (bar.time >= startSec && bar.time + 300 <= earliestFineSec) {
+          byTime.set(bar.time, bar);
+          if (bar.time < earliest5mSec) earliest5mSec = bar.time;
+        }
+      }
+    }
+    if (ds15m && ds15m.candles.length > 0 && (!Number.isFinite(earliest5mSec) || earliest5mSec > startSec + 900)) {
+      for (const bar of ds15m.candles) {
+        if (bar.time >= startSec && bar.time + 900 <= earliest5mSec) {
+          byTime.set(bar.time, bar);
+        }
+      }
+    }
+  }
+
   return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
 }
 

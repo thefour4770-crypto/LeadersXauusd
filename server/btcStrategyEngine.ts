@@ -1211,9 +1211,10 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const plusDI1H = lastNonNull(adx1H.plusDI).value;
   const minusDI1H = lastNonNull(adx1H.minusDI).value;
   const atr1H = getLatestAtrSafe(closed1H, 14);
+  const rsi1H = lastNonNull(rsiArray(c1H, 14)).value;
   const emaDist1HInAtr =
     ema21_1H != null && atr1H != null && atr1H > 0 ? Math.abs(price1H - ema21_1H) / atr1H : 0;
-  const climaxExhausted1H = mode === 'SURE' && emaDist1HInAtr > 2.2;
+  const climaxExhausted1H = mode === 'SURE' && emaDist1HInAtr > 2.0;
   const lastClosed1HForClimax = closed1H[closed1H.length - 1];
   const climaxCandle1H =
     mode === 'SURE' &&
@@ -2093,14 +2094,14 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     const maxStopDist =
       mode === 'SURE'
         ? Math.max(
-            Number((spotEntry * 0.004).toFixed(2)),
+            Number((spotEntry * 0.0075).toFixed(2)),
             Math.min(Number((spotEntry * 0.0125).toFixed(2)), Number((atr5mRaw * 2.5).toFixed(2)))
           )
         : Math.max(
             Number((spotEntry * 0.0022).toFixed(2)),
             Number((atr5mRaw * 3.9).toFixed(2))
           );
-    const minStopFloorPct = mode === 'SURE' ? (is15mLed ? 0.0028 : 0.0032) : 0.0028;
+    const minStopFloorPct = mode === 'SURE' ? (is15mLed ? 0.0045 : 0.0055) : 0.0028;
     const minStopDist = Math.max(
       Number((spotEntry * minStopFloorPct).toFixed(2)),
       mode === 'SURE'
@@ -2389,8 +2390,20 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   // =========================================================================
   // 7. 100-POINT SCORING & MANDATORY STRICT GATES
   // =========================================================================
+  const rsiExhausted1H =
+    mode === 'SURE' &&
+    rsi1H != null &&
+    ((telemetryDir === 'BULLISH' && rsi1H > 66) || (telemetryDir === 'BEARISH' && rsi1H < 34));
+  const stretchedPenalty1H =
+    mode === 'SURE'
+      ? (emaDist1HInAtr > 1.55 ? 5 : 0) +
+        (rsi1H != null &&
+        ((telemetryDir === 'BULLISH' && rsi1H > 61) || (telemetryDir === 'BEARISH' && rsi1H < 39))
+          ? 4
+          : 0)
+      : 0;
   const rawTotalScore = Math.round(
-    score1H + score15m + score5mSetup + scoreSweepRetest + score1m + scoreVolumeObv + scoreMomentum
+    score1H + score15m + score5mSetup + scoreSweepRetest + score1m + scoreVolumeObv + scoreMomentum - stretchedPenalty1H
   );
   const totalScore = Math.min(effectiveBias1H === 'NEUTRAL' ? 74 : 100, Math.max(0, rawTotalScore));
   const scoreCategory = scoreCategoryFromScore(totalScore);
@@ -2404,6 +2417,7 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   const momentumGatePass =
     telemetryDir !== 'NEUTRAL' &&
     !climaxExhausted1H &&
+    !rsiExhausted1H &&
     !climaxCandle1H &&
     !stall1HRejected &&
     !climaxExhausted15m &&
@@ -2477,6 +2491,11 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
   } else {
     if (climaxExhausted1H) {
       momentumBlockReasons.push(`1H climax exhaustion (${emaDist1HInAtr.toFixed(2)}×ATR from 1H EMA21)`);
+    }
+    if (rsiExhausted1H && rsi1H != null) {
+      momentumBlockReasons.push(
+        `1H RSI ${telemetryDir === 'BULLISH' ? 'overbought' : 'oversold'} exhaustion (${rsi1H.toFixed(1)})`
+      );
     }
     if (climaxCandle1H) {
       momentumBlockReasons.push('1H overextended impulse climax candle');

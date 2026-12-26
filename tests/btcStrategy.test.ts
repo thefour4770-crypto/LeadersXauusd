@@ -77,7 +77,12 @@ function makeBtcCandles(params: {
   for (let i = 0; i < count; i++) {
     const t = startTime + i * tfSeconds;
     const wave = Math.sin(i * 0.45) * (tfSeconds >= 3600 ? 110 : 28);
-    let delta = step + wave * 0.35;
+    let delta =
+      mode === 'TREND' && tfSeconds >= 3600
+        ? i % 2 === 1
+          ? step * 5.0
+          : -step * 3.0
+        : step + wave * 0.35;
     let vol = 28 + (i % 7) * 4;
     let wickPad = tfSeconds >= 3600 ? 165 : tfSeconds >= 900 ? 60 : 32;
 
@@ -915,8 +920,8 @@ test('BTC SURE blocks 5M low-ADX chop, 1H impulse climax candles, and overhead o
     if (idx !== arr.length - 1) return c;
     return {
       ...c,
-      open: Number((c.close - 520).toFixed(2)),
-      low: Number((c.close - 540).toFixed(2)),
+      open: Number((c.close - 950).toFixed(2)),
+      low: Number((c.close - 980).toFixed(2)),
       high: Number((c.close + 40).toFixed(2)),
     };
   });
@@ -1188,8 +1193,8 @@ test('BTC SURE enforces >=0.32% SL floor, discovers support up to 0.85% on low 5
     `Expected low 5M ATR (<0.2% of spot), got ${resSlFloor.evaluation.setup5M.atrValue}`
   );
   assert.ok(
-    resSlFloor.tradeLevels.riskPoints >= Number((spot * 0.0032).toFixed(2)) - 0.05,
-    `Expected riskPoints >= 0.32% (${(spot * 0.0032).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
+    resSlFloor.tradeLevels.riskPoints >= Number((spot * 0.0055).toFixed(2)) - 0.05,
+    `Expected riskPoints >= 0.55% (${(spot * 0.0055).toFixed(2)}), got ${resSlFloor.tradeLevels.riskPoints}`
   );
 
   // 2. Dead 5M volume (< 0.45x 20-bar average) blocks SURE entry when 1M bar has modest <1.1x volume,
@@ -1320,8 +1325,8 @@ test('BTC SURE supports 15M-led intraday entries when 1H EMA9/21 aligns, blocks 
   assert.equal(res15mLed.evaluation.action, 'BUY', res15mLed.evaluation.blockers.join(' | '));
   assert.ok(res15mLed.tradeLevels != null);
   assert.ok(
-    res15mLed.tradeLevels.riskPoints >= Number((spotLead * 0.0028).toFixed(2)) - 0.05,
-    `Expected >= 0.28% SL, got ${res15mLed.tradeLevels.riskPoints}`
+    res15mLed.tradeLevels.riskPoints >= Number((spotLead * 0.0045).toFixed(2)) - 0.05,
+    `Expected >= 0.45% SL, got ${res15mLed.tradeLevels.riskPoints}`
   );
   const rr15m =
     (res15mLed.tradeLevels.takeProfit1 - res15mLed.tradeLevels.referencePrice) /
@@ -1646,3 +1651,54 @@ test('BTC SURE blocks fresh 1H pin-bar rejection ceiling within 1.15R clearance'
   );
 });
 
+test('BTC SURE blocks 1H RSI overbought (>66) BUY and oversold (<34) SELL exhaustion chases', () => {
+  const indicators = createAutoPerfectIndicators();
+
+  // Overbought 1H RSI BUY (monotonic climb pushes RSI well > 66)
+  const bull = makeAlignedBtcDatasets(true);
+  const startBull = bull.tf1H.candles[0].close;
+  const ob1H = bull.tf1H.candles.map((c, idx) => {
+    const close = Number((startBull + idx * 65).toFixed(2));
+    return {
+      ...c,
+      open: Number((close - 45).toFixed(2)),
+      high: Number((close + 25).toFixed(2)),
+      low: Number((close - 55).toFixed(2)),
+      close,
+    };
+  });
+  const resOb = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...bull, tf1H: makeBtcDataset('1H', ob1H) },
+    quote: makeBtcQuote(bull.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resOb.evaluation.action, 'BUY');
+  assert.equal(resOb.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resOb.evaluation.mandatoryGates[5].detail.includes('1H RSI overbought exhaustion'));
+
+  // Oversold 1H RSI SELL (monotonic drop pushes RSI well < 34)
+  const bear = makeAlignedBtcDatasets(false);
+  const startBear = bear.tf1H.candles[0].close;
+  const os1H = bear.tf1H.candles.map((c, idx) => {
+    const close = Number((startBear - idx * 65).toFixed(2));
+    return {
+      ...c,
+      open: Number((close + 45).toFixed(2)),
+      high: Number((close + 55).toFixed(2)),
+      low: Number((close - 25).toFixed(2)),
+      close,
+    };
+  });
+  const resOs = evaluateBtcStrictMultiTimeframeStrategy({
+    datasets: { ...bear, tf1H: makeBtcDataset('1H', os1H) },
+    quote: makeBtcQuote(bear.spotMid, SATURDAY_UTC_MS),
+    indicatorConfigs: indicators,
+    mode: 'SURE',
+    nowMs: SATURDAY_UTC_MS,
+  });
+  assert.notEqual(resOs.evaluation.action, 'SELL');
+  assert.equal(resOs.evaluation.mandatoryGates[5].passed, false);
+  assert.ok(resOs.evaluation.mandatoryGates[5].detail.includes('1H RSI oversold exhaustion'));
+});

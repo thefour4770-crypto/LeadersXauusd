@@ -43,9 +43,9 @@ import { sendBtcSureOutcomeWebPush, sendBtcSureSignalWebPush } from './btcWebPus
 export const BTC_SURE_SCAN_INTERVAL_MS = 60_000;
 const SCAN_SECOND_OFFSET_MS = 3_000;
 const POST_TP_COOLDOWN_MS = 2 * 60_000;
-const POST_SL_SAME_DIR_COOLDOWN_MS = 30 * 60_000;
+const POST_SL_SAME_DIR_COOLDOWN_MS = 90 * 60_000;
 const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000;
-const CONSECUTIVE_SL_COOLDOWN_MS = 60 * 60_000;
+const CONSECUTIVE_SL_COOLDOWN_MS = 90 * 60_000;
 
 export function getNextBtcUtcMinuteScanMs(nowMs = Date.now()): number {
   const minuteFloor = Math.floor(nowMs / BTC_SURE_SCAN_INTERVAL_MS) * BTC_SURE_SCAN_INTERVAL_MS;
@@ -184,19 +184,47 @@ async function getRecoveryBtcSpot1mCandlesSince(startSec: number): Promise<Candl
   const recorded = await getRecordedBtcSpot1mCandlesSince(startSec).catch(() => [] as Candle[]);
   const spot1m = IS_TEST_ENV ? null : await fetchBtcCandles('1m').catch(() => null);
 
-  if (!spot1m || spot1m.candles.length === 0) {
-    return recorded;
-  }
-
   const byTime = new Map<number, Candle>();
-  for (const bar of spot1m.candles) {
-    if (bar.time >= startSec) {
-      byTime.set(bar.time, bar);
+  if (spot1m && spot1m.candles.length > 0) {
+    for (const bar of spot1m.candles) {
+      if (bar.time >= startSec) {
+        byTime.set(bar.time, bar);
+      }
     }
   }
   for (const bar of recorded) {
     byTime.set(bar.time, bar);
   }
+
+  let earliestFineSec = Infinity;
+  for (const t of byTime.keys()) {
+    if (t < earliestFineSec) earliestFineSec = t;
+  }
+
+  // If the server slept/restarted longer than the ~5h 1m window, backfill older gaps with 5m/15m closed candles.
+  if (!IS_TEST_ENV && (!Number.isFinite(earliestFineSec) || earliestFineSec > startSec + 300)) {
+    const [ds5m, ds15m] = await Promise.all([
+      fetchBtcCandles('5m').catch(() => null),
+      fetchBtcCandles('15m').catch(() => null),
+    ]);
+    let earliest5mSec = earliestFineSec;
+    if (ds5m && ds5m.candles.length > 0) {
+      for (const bar of ds5m.candles) {
+        if (bar.time >= startSec && bar.time + 300 <= earliestFineSec) {
+          byTime.set(bar.time, bar);
+          if (bar.time < earliest5mSec) earliest5mSec = bar.time;
+        }
+      }
+    }
+    if (ds15m && ds15m.candles.length > 0 && (!Number.isFinite(earliest5mSec) || earliest5mSec > startSec + 900)) {
+      for (const bar of ds15m.candles) {
+        if (bar.time >= startSec && bar.time + 900 <= earliest5mSec) {
+          byTime.set(bar.time, bar);
+        }
+      }
+    }
+  }
+
   return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
 }
 
