@@ -61,7 +61,9 @@ service cloud.firestore {
           'scoreCategory', 'adxValue', 'timeframes', 'tradeLevels',
           'riskRewardRatio', 'summary', 'checks', 'status',
           'closedAt', 'closePrice', 'pnlPoints', 'durationMs',
-          'lastCheckedAt', 'lastCheckedPrice'
+          'lastCheckedAt', 'lastCheckedPrice',
+          'partialTpPrice', 'partialTpHit', 'partialTpHitAt',
+          'partialTpPnlPoints', 'breakevenSlMoved'
         ])
         && isValidId(data.id)
         && data.id == signalId
@@ -95,7 +97,12 @@ service cloud.firestore {
         && (!('pnlPoints' in data) || data.pnlPoints is number)
         && (!('durationMs' in data) || (data.durationMs is number && data.durationMs >= 0))
         && (!('lastCheckedAt' in data) || (data.lastCheckedAt is string && data.lastCheckedAt.size() <= 64))
-        && (!('lastCheckedPrice' in data) || data.lastCheckedPrice is number);
+        && (!('lastCheckedPrice' in data) || data.lastCheckedPrice is number)
+        && (!('partialTpPrice' in data) || (data.partialTpPrice is number && data.partialTpPrice > 0))
+        && (!('partialTpHit' in data) || data.partialTpHit is bool)
+        && (!('partialTpHitAt' in data) || (data.partialTpHitAt is string && data.partialTpHitAt.size() <= 64))
+        && (!('partialTpPnlPoints' in data) || data.partialTpPnlPoints is number)
+        && (!('breakevenSlMoved' in data) || data.breakevenSlMoved is bool);
     }
 
     function isValidAnalysisReport(data, userId, reportId) {
@@ -217,7 +224,9 @@ service cloud.firestore {
             (
               incoming().status == 'ACTIVE'
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'lastCheckedAt', 'lastCheckedPrice', 'updatedServerAt'
+                'lastCheckedAt', 'lastCheckedPrice', 'updatedServerAt',
+                'partialTpPrice', 'partialTpHit', 'partialTpHitAt',
+                'partialTpPnlPoints', 'breakevenSlMoved'
               ])
             )
             || (
@@ -225,7 +234,9 @@ service cloud.firestore {
               && ('closedAt' in incoming())
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'closedAt', 'closePrice', 'pnlPoints', 'durationMs',
-                'lastCheckedAt', 'lastCheckedPrice', 'updatedServerAt'
+                'lastCheckedAt', 'lastCheckedPrice', 'updatedServerAt',
+                'partialTpPrice', 'partialTpHit', 'partialTpHitAt',
+                'partialTpPnlPoints', 'breakevenSlMoved'
               ])
             )
           )

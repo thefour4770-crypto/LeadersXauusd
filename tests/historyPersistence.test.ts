@@ -359,3 +359,41 @@ test('checkAndCloseActiveSignalAtPrice requires 2 consecutive ticks for SL_HIT t
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('mergeSureSignalHistories preserves partialTpHit and breakevenSlMoved across active and closed merges', () => {
+  const unhedgedNewerTick = makeSure({
+    id: 'partial-merge-1',
+    status: 'ACTIVE',
+    lastCheckedAt: '2026-11-19T10:15:00.000Z',
+  });
+  const hedgedActive = makeSure({
+    id: 'partial-merge-1',
+    status: 'ACTIVE',
+    lastCheckedAt: '2026-11-19T10:10:00.000Z',
+    partialTpPrice: 2660,
+    partialTpHit: true,
+    partialTpHitAt: '2026-11-19T10:10:00.000Z',
+    partialTpPnlPoints: 5,
+    breakevenSlMoved: true,
+  });
+
+  const mergedActive = mergeSureSignalHistories([hedgedActive], [unhedgedNewerTick]);
+  assert.equal(mergedActive.length, 1);
+  assert.equal(mergedActive[0].partialTpHit, true);
+  assert.equal(mergedActive[0].breakevenSlMoved, true);
+  assert.equal(mergedActive[0].partialTpPnlPoints, 5);
+
+  const closedWithoutPartial = makeSure({
+    id: 'partial-merge-1',
+    status: 'TP_HIT',
+    closedAt: '2026-11-19T10:20:00.000Z',
+    closePrice: 2650,
+    pnlPoints: 5,
+  });
+  const mergedClosed = mergeSureSignalHistories([hedgedActive], [closedWithoutPartial]);
+  assert.equal(mergedClosed.length, 1);
+  assert.equal(mergedClosed[0].status, 'TP_HIT');
+  assert.equal(mergedClosed[0].partialTpHit, true);
+  assert.equal(mergedClosed[0].breakevenSlMoved, true);
+  assert.equal(mergedClosed[0].partialTpPnlPoints, 5);
+});

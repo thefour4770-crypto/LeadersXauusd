@@ -27,6 +27,8 @@ import {
   evaluateSignalTickWithPartialTp,
   evaluateStrictMultiTimeframeStrategy,
   getSureSessionLiquidityBlockReason,
+  hasRecoveryCandleGap,
+  mergeRecoveryCandlesWithGapBackfill,
 } from './strategyEngine.ts';
 import {
   computeSureHistoryStats,
@@ -168,67 +170,63 @@ const IS_TEST_ENV = Boolean(
 export function resolveCandleClosedAtMs(
   candleTimeSec: number,
   createdAtIso: string,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  barDurationSec = 60
 ): number {
   const createdMs = new Date(createdAtIso).getTime();
-  const rawCloseMs = (candleTimeSec + 60) * 1000;
+  const rawCloseMs = (candleTimeSec + barDurationSec) * 1000;
   const boundedLow = Number.isFinite(createdMs) ? Math.max(createdMs, rawCloseMs) : rawCloseMs;
   return Math.min(nowMs, boundedLow);
 }
 
-async function getRecoverySpot1mCandlesSince(startSec: number): Promise<Candle[]> {
+async function getRecoverySpot1mCandlesSince(
+  startSec: number
+): Promise<{ candles: Candle[]; durationByTime: Map<number, number> }> {
+  const nowSec = Math.floor(Date.now() / 1000);
   const recorded = await getRecordedSpot1mCandlesSince(startSec).catch(() => [] as Candle[]);
   const tvDataset = IS_TEST_ENV
     ? null
     : await fetchTradingViewSpotCandles('1m', 300).catch(() => null);
 
-  const byTime = new Map<number, Candle>();
+  const fineByTime = new Map<number, Candle>();
   if (tvDataset && tvDataset.candles.length > 0) {
     for (const bar of tvDataset.candles) {
-      if (bar.time >= startSec) {
-        byTime.set(bar.time, bar);
+      if (bar.time >= startSec && bar.time + 60 <= nowSec) {
+        fineByTime.set(bar.time, bar);
       }
     }
   }
   for (const bar of recorded) {
-    byTime.set(bar.time, bar);
+    if (bar.time >= startSec && bar.time + 60 <= nowSec) {
+      fineByTime.set(bar.time, bar);
+    }
   }
 
-  let earliestFineSec = Infinity;
-  for (const t of byTime.keys()) {
-    if (t < earliestFineSec) earliestFineSec = t;
-  }
+  const fine1m = Array.from(fineByTime.values()).sort((a, b) => a.time - b.time);
 
-  // If the server slept/restarted for longer than the 5h 1m candle window, backfill the gap
-  // strictly before earliestFineSec using closed 5m and 15m Spot candles so earlier TP/SL hits are never missed.
-  if (!IS_TEST_ENV && (!Number.isFinite(earliestFineSec) || earliestFineSec > startSec + 300)) {
+  // Backfill any leading, mid-window, or trailing >= 5m gap using strictly closed 5m and 15m Spot candles.
+  let candles5m: Candle[] = [];
+  let candles15m: Candle[] = [];
+  if (!IS_TEST_ENV && hasRecoveryCandleGap(fine1m, startSec, nowSec)) {
     const [ds5m, ds15m] = await Promise.all([
       fetchTradingViewSpotCandles('5m', 500).catch(() => null),
       fetchTradingViewSpotCandles('15m', 500).catch(() => null),
     ]);
-    let earliest5mSec = earliestFineSec;
-    if (ds5m && ds5m.candles.length > 0) {
-      for (const bar of ds5m.candles) {
-        if (bar.time >= startSec && bar.time + 300 <= earliestFineSec) {
-          byTime.set(bar.time, bar);
-          if (bar.time < earliest5mSec) earliest5mSec = bar.time;
-        }
-      }
-    }
-    if (ds15m && ds15m.candles.length > 0 && (!Number.isFinite(earliest5mSec) || earliest5mSec > startSec + 900)) {
-      for (const bar of ds15m.candles) {
-        if (bar.time >= startSec && bar.time + 900 <= earliest5mSec) {
-          byTime.set(bar.time, bar);
-        }
-      }
-    }
+    candles5m = ds5m?.candles ?? [];
+    candles15m = ds15m?.candles ?? [];
   }
 
-  return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+  return mergeRecoveryCandlesWithGapBackfill({
+    startSec,
+    nowSec,
+    fine1m,
+    candles5m,
+    candles15m,
+  });
 }
 
 /**
- * Checks if any missed closed 1m Spot candles occurred while server was offline/restarting
+ * Checks if any missed closed Spot candles occurred while server was offline/restarting
  * and settles the active trade accurately (TP_HIT, SL_HIT, or AMBIGUOUS).
  */
 export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSignalEntry | null> {
@@ -238,10 +236,10 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
 
   const createdMs = new Date(active.createdAt).getTime();
   const startSec = Number.isFinite(createdMs) ? Math.floor(createdMs / 1000) : Math.floor(Date.now() / 1000) - 3_600;
-  const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
+  const { candles: candlesSince, durationByTime } = await getRecoverySpot1mCandlesSince(startSec);
   if (candlesSince.length === 0) return null;
 
-  const outcome = evaluateSignalCandlesWithPartialTp(active, candlesSince);
+  const outcome = evaluateSignalCandlesWithPartialTp(active, candlesSince, durationByTime);
 
   if (!outcome) return null;
 
@@ -274,7 +272,12 @@ export async function reconcileMissedSpotCandlesForActiveTrade(): Promise<SureSi
     return updated;
   }
 
-  const closedAtMs = resolveCandleClosedAtMs(outcome.candleTime, active.createdAt);
+  const closedAtMs = resolveCandleClosedAtMs(
+    outcome.candleTime,
+    active.createdAt,
+    Date.now(),
+    durationByTime.get(outcome.candleTime) ?? 60
+  );
   const closedAt = new Date(closedAtMs).toISOString();
   const durationMs = Number.isFinite(createdMs) ? Math.max(0, closedAtMs - createdMs) : 0;
 
@@ -955,9 +958,11 @@ export async function restoreActiveSureSignal(
     const startSec = Number.isFinite(rawStartSec)
       ? rawStartSec
       : Math.floor(Date.now() / 1000) - 3_600;
-    const candlesSince = await getRecoverySpot1mCandlesSince(startSec);
+    const { candles: candlesSince, durationByTime } = await getRecoverySpot1mCandlesSince(startSec);
     const candleOutcome =
-      candlesSince.length > 0 ? evaluateSignalCandlesWithPartialTp(entry, candlesSince) : null;
+      candlesSince.length > 0
+        ? evaluateSignalCandlesWithPartialTp(entry, candlesSince, durationByTime)
+        : null;
     const closedCandleOutcome = candleOutcome && candleOutcome.type === 'CLOSED' ? candleOutcome : null;
     const quote = IS_TEST_ENV ? null : await fetchLiveXauUsdQuote().catch(() => null);
     const validQuotePrice =
@@ -971,7 +976,12 @@ export async function restoreActiveSureSignal(
     const nowMs = Date.now();
     const createdMs = new Date(entry.createdAt).getTime();
     const resolvedClosedMs = closedCandleOutcome
-      ? resolveCandleClosedAtMs(closedCandleOutcome.candleTime, entry.createdAt, nowMs)
+      ? resolveCandleClosedAtMs(
+          closedCandleOutcome.candleTime,
+          entry.createdAt,
+          nowMs,
+          durationByTime.get(closedCandleOutcome.candleTime) ?? 60
+        )
       : nowMs;
     const closedAt = new Date(resolvedClosedMs).toISOString();
     const durationMs = Number.isFinite(createdMs) ? Math.max(0, resolvedClosedMs - createdMs) : 0;

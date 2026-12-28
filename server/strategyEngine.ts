@@ -2742,7 +2742,9 @@ export function evaluateStrictMultiTimeframeStrategy(
     {
       label: `Setup Quality Score (>= ${minScoreRequired}/100)`,
       passed: totalScore >= minScoreRequired,
-      detail: `Calculated score ${totalScore}/100 (${scoreCategory}) vs ${minScoreRequired}/100 ${mode} threshold.`,
+      detail: `Calculated score ${totalScore}/100 (${scoreCategory}) vs ${minScoreRequired}/100 ${mode} threshold${
+        stretchedPenalty1H > 0 ? ` (-${stretchedPenalty1H} pts 1H extension penalty)` : ''
+      }.`,
     },
   ];
 
@@ -3120,12 +3122,138 @@ export type PartialTpCandleResult =
       breakevenSlMoved: boolean;
     };
 
+export function hasRecoveryCandleGap(
+  fine1m: Candle[],
+  startSec: number,
+  nowSec: number
+): boolean {
+  const closed1m = fine1m
+    .filter((b) => b && Number.isFinite(b.time) && b.time >= startSec && b.time + 60 <= nowSec)
+    .sort((a, b) => a.time - b.time);
+
+  if (closed1m.length === 0) {
+    return nowSec - startSec >= 300;
+  }
+
+  // Leading gap before earliest 1m candle
+  if (closed1m[0].time > startSec + 300) {
+    return true;
+  }
+
+  // Mid-window gaps between consecutive 1m bars (> 5m)
+  for (let i = 1; i < closed1m.length; i++) {
+    if (closed1m[i].time - closed1m[i - 1].time > 300) {
+      return true;
+    }
+  }
+
+  // Trailing gap after latest 1m candle
+  if (closed1m[closed1m.length - 1].time + 60 < nowSec - 300) {
+    return true;
+  }
+
+  return false;
+}
+
+function findUncoveredIntervals(
+  bars: Candle[],
+  barDurationMap: Map<number, number>,
+  startSec: number,
+  endSec: number,
+  minGapSec: number
+): Array<{ start: number; end: number }> {
+  const intervals: Array<{ start: number; end: number }> = [];
+  if (endSec - startSec < minGapSec) return intervals;
+
+  if (bars.length === 0) {
+    intervals.push({ start: startSec, end: endSec });
+    return intervals;
+  }
+
+  if (bars[0].time - startSec >= minGapSec) {
+    intervals.push({ start: startSec, end: bars[0].time });
+  }
+
+  for (let i = 1; i < bars.length; i++) {
+    const prevEnd = bars[i - 1].time + (barDurationMap.get(bars[i - 1].time) ?? 60);
+    if (bars[i].time - prevEnd >= minGapSec) {
+      intervals.push({ start: prevEnd, end: bars[i].time });
+    }
+  }
+
+  const last = bars[bars.length - 1];
+  const lastEnd = last.time + (barDurationMap.get(last.time) ?? 60);
+  if (endSec - lastEnd >= minGapSec) {
+    intervals.push({ start: lastEnd, end: endSec });
+  }
+
+  return intervals;
+}
+
+/**
+ * Merges 1m Spot recovery candles with strictly closed 5m and 15m Spot bars across leading,
+ * mid-window, and trailing gaps. Never admits forming/unclosed candles.
+ */
+export function mergeRecoveryCandlesWithGapBackfill(params: {
+  startSec: number;
+  nowSec: number;
+  fine1m: Candle[];
+  candles5m?: Candle[];
+  candles15m?: Candle[];
+}): { candles: Candle[]; durationByTime: Map<number, number> } {
+  const { startSec, nowSec, fine1m, candles5m = [], candles15m = [] } = params;
+  const byTime = new Map<number, Candle>();
+  const durationByTime = new Map<number, number>();
+
+  for (const bar of fine1m) {
+    if (bar && Number.isFinite(bar.time) && bar.time >= startSec && bar.time + 60 <= nowSec) {
+      byTime.set(bar.time, bar);
+      durationByTime.set(bar.time, 60);
+    }
+  }
+
+  const sortMap = () => Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+
+  // Backfill any uncovered >= 5m gaps using strictly closed 5m bars
+  if (candles5m.length > 0) {
+    const gaps5m = findUncoveredIntervals(sortMap(), durationByTime, startSec, nowSec, 300);
+    if (gaps5m.length > 0) {
+      for (const bar of candles5m) {
+        if (!bar || !Number.isFinite(bar.time) || bar.time + 300 > nowSec) continue;
+        const fitsGap = gaps5m.some((g) => bar.time >= g.start && bar.time + 300 <= g.end);
+        if (fitsGap && !byTime.has(bar.time)) {
+          byTime.set(bar.time, bar);
+          durationByTime.set(bar.time, 300);
+        }
+      }
+    }
+  }
+
+  // Backfill any remaining >= 15m gaps using strictly closed 15m bars
+  if (candles15m.length > 0) {
+    const gaps15m = findUncoveredIntervals(sortMap(), durationByTime, startSec, nowSec, 900);
+    if (gaps15m.length > 0) {
+      for (const bar of candles15m) {
+        if (!bar || !Number.isFinite(bar.time) || bar.time + 900 > nowSec) continue;
+        const fitsGap = gaps15m.some((g) => bar.time >= g.start && bar.time + 900 <= g.end);
+        if (fitsGap && !byTime.has(bar.time)) {
+          byTime.set(bar.time, bar);
+          durationByTime.set(bar.time, 900);
+        }
+      }
+    }
+  }
+
+  return { candles: sortMap(), durationByTime };
+}
+
 /**
  * Evaluates closed OHLC candles sequentially against an ACTIVE SURE signal with 1.0R partial TP + BE SL.
  */
 export function evaluateSignalCandlesWithPartialTp(
   signal: SureSignalEntry,
-  candles: Candle[]
+  candles: Candle[],
+  durationByTime?: Map<number, number>
 ): PartialTpCandleResult | null {
   if (!signal.tradeLevels || !Array.isArray(candles) || candles.length === 0) return null;
   const entry = signal.tradeLevels.referencePrice;
@@ -3148,6 +3276,7 @@ export function evaluateSignalCandlesWithPartialTp(
   let lastPrice = signal.lastCheckedPrice ?? entry;
 
   for (const c of candles) {
+    const barDurationSec = durationByTime?.get(c.time) ?? 60;
     lastPrice = Number(c.close.toFixed(2));
     const isBuy = signal.direction === 'BUY';
     const hitFullTp = isBuy ? c.high >= tp : c.low <= tp;
@@ -3204,7 +3333,7 @@ export function evaluateSignalCandlesWithPartialTp(
       if (hitPartial && partialTp != null) {
         partialHit = true;
         partialPnl = Number((0.5 * riskPoints).toFixed(2));
-        partialHitAt = new Date((c.time + 60) * 1000).toISOString();
+        partialHitAt = new Date((c.time + barDurationSec) * 1000).toISOString();
         triggeredPartialOnRecovery = true;
         partialCandleTime = c.time;
         // Check BE stop on subsequent bars to avoid intra-bar ordering ambiguity

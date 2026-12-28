@@ -144,6 +144,28 @@
         "lastCheckedPrice": {
           "type": "number",
           "description": "Most recent observed spot price during active monitoring."
+        },
+        "partialTpPrice": {
+          "type": "number",
+          "description": "1.0R partial take-profit target price (50% lock)."
+        },
+        "partialTpHit": {
+          "type": "boolean",
+          "description": "Whether 1.0R partial TP has been hit and locked."
+        },
+        "partialTpHitAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when 1.0R partial TP triggered.",
+          "maxLength": 64
+        },
+        "partialTpPnlPoints": {
+          "type": "number",
+          "description": "Locked realized points from the 50% 1.0R partial TP leg."
+        },
+        "breakevenSlMoved": {
+          "type": "boolean",
+          "description": "Whether remaining Stop Loss was moved to breakeven entry."
         }
       },
       "required": [

@@ -2590,7 +2590,9 @@ export function evaluateBtcStrictMultiTimeframeStrategy(
     {
       label: `Setup Quality Score (>= ${minScoreRequired}/100)`,
       passed: totalScore >= minScoreRequired,
-      detail: `Calculated score ${totalScore}/100 (${scoreCategory}) vs ${minScoreRequired}/100 ${mode} threshold.`,
+      detail: `Calculated score ${totalScore}/100 (${scoreCategory}) vs ${minScoreRequired}/100 ${mode} threshold${
+        stretchedPenalty1H > 0 ? ` (-${stretchedPenalty1H} pts 1H extension penalty)` : ''
+      }.`,
     },
   ];
 

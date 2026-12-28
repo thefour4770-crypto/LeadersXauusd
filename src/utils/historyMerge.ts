@@ -16,19 +16,41 @@ function safeTimeMs(iso: string | undefined): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+function mergePartialTpFields(primary: SureSignalEntry, fallback: SureSignalEntry): SureSignalEntry {
+  if (primary.partialTpHit || !fallback.partialTpHit) {
+    if (primary.partialTpPrice != null || fallback.partialTpPrice == null) {
+      return primary;
+    }
+    return { ...primary, partialTpPrice: fallback.partialTpPrice };
+  }
+  return {
+    ...primary,
+    partialTpPrice: primary.partialTpPrice ?? fallback.partialTpPrice,
+    partialTpHit: fallback.partialTpHit,
+    partialTpHitAt: primary.partialTpHitAt ?? fallback.partialTpHitAt,
+    partialTpPnlPoints: primary.partialTpPnlPoints ?? fallback.partialTpPnlPoints,
+    breakevenSlMoved: primary.breakevenSlMoved ?? fallback.breakevenSlMoved,
+  };
+}
+
 function preferSureEntry(a: SureSignalEntry, b: SureSignalEntry): SureSignalEntry {
   const aClosed = a.status !== 'ACTIVE';
   const bClosed = b.status !== 'ACTIVE';
-  if (aClosed && !bClosed) return a;
-  if (bClosed && !aClosed) return b;
+  if (aClosed && !bClosed) return mergePartialTpFields(a, b);
+  if (bClosed && !aClosed) return mergePartialTpFields(b, a);
   if (aClosed && bClosed) {
-    if (a.closedAt && !b.closedAt) return a;
-    if (b.closedAt && !a.closedAt) return b;
-    return a;
+    if (a.closedAt && !b.closedAt) return mergePartialTpFields(a, b);
+    if (b.closedAt && !a.closedAt) return mergePartialTpFields(b, a);
+    return mergePartialTpFields(a, b);
   }
+  // Both ACTIVE: never regress from 1.0R partial-TP/breakeven state back to un-hedged state
+  const aPartial = a.partialTpHit === true || a.breakevenSlMoved === true;
+  const bPartial = b.partialTpHit === true || b.breakevenSlMoved === true;
+  if (aPartial && !bPartial) return mergePartialTpFields(a, b);
+  if (bPartial && !aPartial) return mergePartialTpFields(b, a);
   const aCheck = safeTimeMs(a.lastCheckedAt);
   const bCheck = safeTimeMs(b.lastCheckedAt);
-  return aCheck >= bCheck ? a : b;
+  return aCheck >= bCheck ? mergePartialTpFields(a, b) : mergePartialTpFields(b, a);
 }
 
 export function mergeSureSignalHistories(

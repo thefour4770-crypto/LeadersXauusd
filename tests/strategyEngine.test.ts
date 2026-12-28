@@ -44,6 +44,8 @@ import {
   evaluateStrictMultiTimeframeStrategy,
   evaluateTickOutcome,
   getSureSessionLiquidityBlockReason,
+  hasRecoveryCandleGap,
+  mergeRecoveryCandlesWithGapBackfill,
   sliceClosedCandles,
 } from '../server/strategyEngine.ts';
 import {
@@ -3266,4 +3268,89 @@ test('53. XAU SURE blocks 1H RSI overbought (>67) BUY and oversold (<33) SELL ex
   assert.notEqual(resOs.evaluation.action, 'SELL');
   assert.equal(resOs.evaluation.mandatoryGates[5].passed, false);
   assert.ok(resOs.evaluation.mandatoryGates[5].detail.includes('1H RSI oversold exhaustion'));
+});
+
+test('54. Recovery gap-backfill never admits unclosed 5m/15m bars, fills mid-window gaps, and timestamps 5m partial TP accurately', () => {
+  const startSec = 1_700_000_100;
+  const nowSec = startSec + 3_600; // +60m
+
+  const makeBar = (time: number, high: number, low: number, close = (high + low) / 2): Candle => ({
+    time,
+    open: close,
+    high,
+    low,
+    close,
+    volume: 100,
+  });
+
+  // 1. Empty fine1m must NEVER admit forming 5m or 15m bars whose close > nowSec
+  assert.equal(hasRecoveryCandleGap([], startSec, nowSec), true);
+  const emptyMerged = mergeRecoveryCandlesWithGapBackfill({
+    startSec,
+    nowSec,
+    fine1m: [],
+    candles5m: [
+      makeBar(startSec + 300, 3655, 3648), // closed
+      makeBar(nowSec - 120, 3699, 3600), // forming! (ends at nowSec + 180)
+    ],
+    candles15m: [
+      makeBar(nowSec - 600, 3705, 3590), // forming! (ends at nowSec + 300)
+    ],
+  });
+  assert.equal(emptyMerged.candles.length, 1);
+  assert.equal(emptyMerged.candles[0].time, startSec + 300);
+  assert.equal(emptyMerged.durationByTime.get(startSec + 300), 300);
+
+  // 2. Mid-window gap between two 1m bars (> 5m) gets backfilled with closed 5m bars
+  const early1m = makeBar(startSec, 3652, 3649, 3650);
+  const late1m = makeBar(nowSec - 120, 3655, 3652, 3654);
+  assert.equal(hasRecoveryCandleGap([early1m, late1m], startSec, nowSec), true);
+  const mid5m = makeBar(startSec + 600, 3661, 3651, 3658); // hits 1.0R partial TP (3660)
+  const midMerged = mergeRecoveryCandlesWithGapBackfill({
+    startSec,
+    nowSec,
+    fine1m: [early1m, late1m],
+    candles5m: [mid5m],
+  });
+  assert.equal(midMerged.candles.length, 3);
+  assert.equal(midMerged.candles[1].time, startSec + 600);
+  assert.equal(midMerged.durationByTime.get(startSec + 600), 300);
+
+  // 3. evaluateSignalCandlesWithPartialTp uses 300s bar duration for the backfilled 5m partial TP timestamp
+  const activeSignal: SureSignalEntry = {
+    id: 'gap-partial-1',
+    createdAt: new Date(startSec * 1000).toISOString(),
+    direction: 'BUY',
+    spotPrice: 3650,
+    confidencePct: 85,
+    combinedScore: 0.85,
+    setupScore: 85,
+    scoreCategory: 'STRONG SIGNAL',
+    adxValue: 26,
+    timeframes: ['1m', '5m', '15m', '1H'],
+    tradeLevels: {
+      referencePrice: 3650,
+      atrValue: 4,
+      referenceTimeframe: '5m',
+      stopLoss: 3640,
+      takeProfit1: 3665,
+      takeProfit2: 3665,
+      riskPoints: 10,
+      rewardRiskRatio1: '1 : 1.50',
+      rewardRiskRatio2: '1 : 1.50',
+      methodology: 'test',
+    },
+    riskRewardRatio: '1 : 1.50',
+    partialTpPrice: 3660,
+    summary: 'test',
+    checks: [],
+    status: 'ACTIVE',
+  };
+  const outcome = evaluateSignalCandlesWithPartialTp(
+    activeSignal,
+    midMerged.candles,
+    midMerged.durationByTime
+  );
+  assert.ok(outcome && outcome.type === 'PARTIAL_TP_ONLY');
+  assert.equal(outcome.partialTpHitAt, new Date((startSec + 600 + 300) * 1000).toISOString());
 });

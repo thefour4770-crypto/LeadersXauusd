@@ -173,6 +173,21 @@ function sanitizeSureSignalPayload(uid: string, entry: SureSignalEntry) {
   if (typeof entry.lastCheckedPrice === 'number' && Number.isFinite(entry.lastCheckedPrice)) {
     base.lastCheckedPrice = entry.lastCheckedPrice;
   }
+  if (typeof entry.partialTpPrice === 'number' && Number.isFinite(entry.partialTpPrice) && entry.partialTpPrice > 0) {
+    base.partialTpPrice = entry.partialTpPrice;
+  }
+  if (typeof entry.partialTpHit === 'boolean') {
+    base.partialTpHit = entry.partialTpHit;
+  }
+  if (entry.partialTpHitAt) {
+    base.partialTpHitAt = clampString(entry.partialTpHitAt, 64);
+  }
+  if (typeof entry.partialTpPnlPoints === 'number' && Number.isFinite(entry.partialTpPnlPoints)) {
+    base.partialTpPnlPoints = entry.partialTpPnlPoints;
+  }
+  if (typeof entry.breakevenSlMoved === 'boolean') {
+    base.breakevenSlMoved = entry.breakevenSlMoved;
+  }
 
   return stripUndefinedDeep(base);
 }
@@ -232,7 +247,12 @@ export async function syncSureSignalToFirestore(
   }
 
   // Skip throttled active heartbeats before queueing if Firestore already holds ACTIVE
-  if (entry.status === 'ACTIVE' && existingFirestoreEntry?.status === 'ACTIVE') {
+  // UNLESS partial-TP / breakeven state just flipped on and must be saved immediately.
+  const needsImmediatePartialSync =
+    entry.status === 'ACTIVE' &&
+    ((entry.partialTpHit === true && existingFirestoreEntry?.partialTpHit !== true) ||
+      (entry.breakevenSlMoved === true && existingFirestoreEntry?.breakevenSlMoved !== true));
+  if (entry.status === 'ACTIVE' && existingFirestoreEntry?.status === 'ACTIVE' && !needsImmediatePartialSync) {
     const lastSync = lastActiveTickSyncAt.get(entry.id) ?? 0;
     if (Date.now() - lastSync < 60_000) {
       return;
@@ -299,6 +319,21 @@ export async function syncSureSignalToFirestore(
       if (typeof entry.lastCheckedPrice === 'number' && Number.isFinite(entry.lastCheckedPrice)) {
         closePayload.lastCheckedPrice = entry.lastCheckedPrice;
       }
+      if (typeof entry.partialTpPrice === 'number' && Number.isFinite(entry.partialTpPrice) && entry.partialTpPrice > 0) {
+        closePayload.partialTpPrice = entry.partialTpPrice;
+      }
+      if (typeof entry.partialTpHit === 'boolean') {
+        closePayload.partialTpHit = entry.partialTpHit;
+      }
+      if (entry.partialTpHitAt) {
+        closePayload.partialTpHitAt = clampString(entry.partialTpHitAt, 64);
+      }
+      if (typeof entry.partialTpPnlPoints === 'number' && Number.isFinite(entry.partialTpPnlPoints)) {
+        closePayload.partialTpPnlPoints = entry.partialTpPnlPoints;
+      }
+      if (typeof entry.breakevenSlMoved === 'boolean') {
+        closePayload.breakevenSlMoved = entry.breakevenSlMoved;
+      }
 
       try {
         await updateDoc(docRef, closePayload);
@@ -309,13 +344,17 @@ export async function syncSureSignalToFirestore(
       return;
     }
 
+    const partialFlipNow =
+      (entry.partialTpHit === true && existingData.partialTpHit !== true) ||
+      (entry.breakevenSlMoved === true && existingData.breakevenSlMoved !== true);
+
     // Throttle minor active-monitoring heartbeat updates (at most once per 60 seconds)
     const lastSync = lastActiveTickSyncAt.get(entry.id) ?? 0;
-    if (Date.now() - lastSync < 60_000) {
+    if (!partialFlipNow && Date.now() - lastSync < 60_000) {
       return;
     }
 
-    if (entry.lastCheckedAt || typeof entry.lastCheckedPrice === 'number') {
+    if (partialFlipNow || entry.lastCheckedAt || typeof entry.lastCheckedPrice === 'number') {
       const tickPayload: Record<string, unknown> = {
         updatedServerAt: serverTimestamp(),
       };
@@ -324,6 +363,23 @@ export async function syncSureSignalToFirestore(
       }
       if (typeof entry.lastCheckedPrice === 'number' && Number.isFinite(entry.lastCheckedPrice)) {
         tickPayload.lastCheckedPrice = entry.lastCheckedPrice;
+      }
+      if (partialFlipNow) {
+        if (typeof entry.partialTpPrice === 'number' && Number.isFinite(entry.partialTpPrice) && entry.partialTpPrice > 0) {
+          tickPayload.partialTpPrice = entry.partialTpPrice;
+        }
+        if (typeof entry.partialTpHit === 'boolean') {
+          tickPayload.partialTpHit = entry.partialTpHit;
+        }
+        if (entry.partialTpHitAt) {
+          tickPayload.partialTpHitAt = clampString(entry.partialTpHitAt, 64);
+        }
+        if (typeof entry.partialTpPnlPoints === 'number' && Number.isFinite(entry.partialTpPnlPoints)) {
+          tickPayload.partialTpPnlPoints = entry.partialTpPnlPoints;
+        }
+        if (typeof entry.breakevenSlMoved === 'boolean') {
+          tickPayload.breakevenSlMoved = entry.breakevenSlMoved;
+        }
       }
       try {
         await updateDoc(docRef, tickPayload);
