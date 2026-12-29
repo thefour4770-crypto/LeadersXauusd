@@ -2382,7 +2382,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       const closeResBlocked =
         mode === 'SURE' &&
         closeResLevel != null &&
-        closeResLevel >= spotEntry - atr5mRaw * 0.25 &&
+        closeResLevel > spotEntry &&
         closeResLevel - spotEntry < stopDistance * 0.55;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
@@ -2493,7 +2493,7 @@ export function evaluateStrictMultiTimeframeStrategy(
       const closeSupBlocked =
         mode === 'SURE' &&
         closeSupLevel != null &&
-        closeSupLevel <= spotEntry + atr5mRaw * 0.25 &&
+        closeSupLevel < spotEntry &&
         spotEntry - closeSupLevel < stopDistance * 0.55;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
@@ -2717,6 +2717,8 @@ export function evaluateStrictMultiTimeframeStrategy(
       passed: setupComplete,
       detail: notChasing5m
         ? setup5M.summary
+        : telemetryDir === 'NEUTRAL'
+        ? `Awaiting directional 5M setup alignment (RSI ${rsi5m?.toFixed(1) ?? 'N/A'}, %B ${Math.round(bbPos5m * 100)}%).`
         : emaDist5mInAtr > 1.75
         ? `Price extended ${emaDist5mInAtr.toFixed(2)}×ATR from 5m EMA21 (RSI ${rsi5m?.toFixed(1) ?? 'N/A'}) — awaiting pullback.`
         : `5M momentum/band outside safe entry window (RSI ${rsi5m?.toFixed(1) ?? 'N/A'}, %B ${Math.round(bbPos5m * 100)}%, EMA dist ${emaDist5mInAtr.toFixed(2)}×ATR) — awaiting alignment.`,
