@@ -3,9 +3,11 @@ import test from 'node:test';
 import type { AnalysisReport, SureSignalEntry } from '../src/types/market.ts';
 import {
   computeClientSureStats,
+  filterSignalsAfterResetCutoff,
   isValidFirestoreId,
   mergeAnalysisReports,
   mergeSureSignalHistories,
+  SURE_HISTORY_RESET_CUTOFF_ISO,
 } from '../src/utils/historyMerge.ts';
 
 function makeSure(overrides: Partial<SureSignalEntry> = {}): SureSignalEntry {
@@ -396,4 +398,36 @@ test('mergeSureSignalHistories preserves partialTpHit and breakevenSlMoved acros
   assert.equal(mergedClosed[0].partialTpHit, true);
   assert.equal(mergedClosed[0].breakevenSlMoved, true);
   assert.equal(mergedClosed[0].partialTpPnlPoints, 5);
+});
+
+test('filterSignalsAfterResetCutoff clears pre-2027 signals and PnL while keeping New Year 2027 signals', () => {
+  const oldDec = makeSure({
+    id: 'old-2026',
+    createdAt: '2026-12-31T15:00:00.000Z',
+    status: 'SL_HIT',
+    pnlPoints: -10,
+  });
+  const fresh2027 = makeSure({
+    id: 'fresh-2027',
+    createdAt: SURE_HISTORY_RESET_CUTOFF_ISO,
+    status: 'TP_HIT',
+    pnlPoints: 12.5,
+  });
+
+  const cleared = filterSignalsAfterResetCutoff([oldDec]);
+  assert.equal(cleared.length, 0);
+  const emptyStats = computeClientSureStats(cleared);
+  assert.equal(emptyStats.totalSignals, 0);
+  assert.equal(emptyStats.tpHits, 0);
+  assert.equal(emptyStats.slHits, 0);
+  assert.equal(emptyStats.netPnlPoints, 0);
+  assert.equal(emptyStats.winRatePct, null);
+
+  const kept = filterSignalsAfterResetCutoff([oldDec, fresh2027]);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].id, 'fresh-2027');
+  const freshStats = computeClientSureStats(kept);
+  assert.equal(freshStats.totalSignals, 1);
+  assert.equal(freshStats.tpHits, 1);
+  assert.equal(freshStats.netPnlPoints, 12.5);
 });

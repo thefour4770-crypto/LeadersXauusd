@@ -48,6 +48,7 @@ import {
 } from './utils/btcPhoneNotifications.ts';
 import {
   computeClientSureStats,
+  filterSignalsAfterResetCutoff,
   mergeSureSignalHistories,
 } from './utils/historyMerge.ts';
 import { publishLiveQuote, useLiveQuoteState } from './contexts/LiveQuoteContext.tsx';
@@ -160,7 +161,13 @@ function readLocalSureHistoryByKey(storageKey: string): SureSignalEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidLocalSureEntry).slice(0, 200);
+    const fresh = filterSignalsAfterResetCutoff(parsed.filter(isValidLocalSureEntry).slice(0, 200));
+    if (fresh.length === 0 && parsed.length > 0) {
+      window.localStorage.setItem(storageKey, '[]');
+    } else if (fresh.length < parsed.length) {
+      window.localStorage.setItem(storageKey, JSON.stringify(fresh));
+    }
+    return fresh;
   } catch {
     return [];
   }
@@ -1090,12 +1097,12 @@ export default function App() {
     }
   }, [fetchBtcQuote, fetchBtcSureStatus, fetchBtcReports, fetchQuote, fetchSureStatus, fetchReports]);
 
-  // Merged XAUUSD SURE history & status
+  // Merged XAUUSD SURE history & status (filtered to fresh New Year 2027 window)
   const effectiveSureHistory = useMemo(() => {
     const serverHistory = sureStatus?.history ?? [];
-    return mergeSureSignalHistories(serverHistory, localSureHistory).filter(
-      (entry) => !(entry.status === 'ACTIVE' && deletedActiveIds.has(entry.id))
-    );
+    return filterSignalsAfterResetCutoff(
+      mergeSureSignalHistories(serverHistory, localSureHistory)
+    ).filter((entry) => !(entry.status === 'ACTIVE' && deletedActiveIds.has(entry.id)));
   }, [sureStatus?.history, localSureHistory, deletedActiveIds]);
 
   const effectiveSureStatus = useMemo<SureSignalScanStatus | null>(() => {
@@ -1128,28 +1135,33 @@ export default function App() {
     }
 
     const activeFromMerged = effectiveSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+    const serverActiveFresh =
+      sureStatus.activeSignal &&
+      filterSignalsAfterResetCutoff([sureStatus.activeSignal]).length > 0
+        ? sureStatus.activeSignal
+        : null;
     const isNewsBlockedNow =
       (newsProtection ?? sureStatus.newsProtection)?.blocked === true ||
       sureStatus.marketState === 'NEWS_PAUSED';
     const nextSpotlight = isNewsBlockedNow
       ? null
-      : activeFromMerged ?? sureStatus.activeSignal ?? effectiveSureHistory[0] ?? null;
+      : activeFromMerged ?? serverActiveFresh ?? effectiveSureHistory[0] ?? null;
 
     return {
       ...sureStatus,
-      tradeLocked: Boolean(activeFromMerged) || sureStatus.tradeLocked,
+      tradeLocked: Boolean(activeFromMerged || (serverActiveFresh && serverActiveFresh.status === 'ACTIVE')),
       activeSignal: nextSpotlight,
       history: effectiveSureHistory,
       stats: computeClientSureStats(effectiveSureHistory),
     };
   }, [sureStatus, effectiveSureHistory, newsProtection]);
 
-  // Merged BTCUSD SURE history & status
+  // Merged BTCUSD SURE history & status (filtered to fresh New Year 2027 window)
   const effectiveBtcSureHistory = useMemo(() => {
     const serverHistory = btcSureStatus?.history ?? [];
-    return mergeSureSignalHistories(serverHistory, btcLocalSureHistory).filter(
-      (entry) => !(entry.status === 'ACTIVE' && btcDeletedActiveIds.has(entry.id))
-    );
+    return filterSignalsAfterResetCutoff(
+      mergeSureSignalHistories(serverHistory, btcLocalSureHistory)
+    ).filter((entry) => !(entry.status === 'ACTIVE' && btcDeletedActiveIds.has(entry.id)));
   }, [btcSureStatus?.history, btcLocalSureHistory, btcDeletedActiveIds]);
 
   const effectiveBtcSureStatus = useMemo<SureSignalScanStatus | null>(() => {
@@ -1182,33 +1194,34 @@ export default function App() {
     }
 
     const activeFromMerged = effectiveBtcSureHistory.find((h) => h.status === 'ACTIVE') ?? null;
+    const serverActiveFresh =
+      btcSureStatus.activeSignal &&
+      filterSignalsAfterResetCutoff([btcSureStatus.activeSignal]).length > 0
+        ? btcSureStatus.activeSignal
+        : null;
     const isNewsBlockedNow =
       (newsProtection ?? btcSureStatus.newsProtection)?.blocked === true ||
       btcSureStatus.marketState === 'NEWS_PAUSED';
     const nextSpotlight = isNewsBlockedNow
       ? null
-      : activeFromMerged ?? btcSureStatus.activeSignal ?? effectiveBtcSureHistory[0] ?? null;
+      : activeFromMerged ?? serverActiveFresh ?? effectiveBtcSureHistory[0] ?? null;
 
     return {
       ...btcSureStatus,
-      tradeLocked: Boolean(activeFromMerged) || btcSureStatus.tradeLocked,
+      tradeLocked: Boolean(activeFromMerged || (serverActiveFresh && serverActiveFresh.status === 'ACTIVE')),
       activeSignal: nextSpotlight,
       history: effectiveBtcSureHistory,
       stats: computeClientSureStats(effectiveBtcSureHistory),
     };
   }, [btcSureStatus, effectiveBtcSureHistory, newsProtection]);
 
-  // Persist merged real SURE histories to localStorage mirrors
+  // Persist merged real SURE histories to localStorage mirrors (clearing stale pre-reset records)
   useEffect(() => {
-    if (effectiveSureHistory.length > 0) {
-      persistLocalSureHistoryByKey(LOCAL_SURE_HISTORY_KEY, effectiveSureHistory);
-    }
+    persistLocalSureHistoryByKey(LOCAL_SURE_HISTORY_KEY, effectiveSureHistory);
   }, [effectiveSureHistory]);
 
   useEffect(() => {
-    if (effectiveBtcSureHistory.length > 0) {
-      persistLocalSureHistoryByKey(BTC_LOCAL_SURE_HISTORY_KEY, effectiveBtcSureHistory);
-    }
+    persistLocalSureHistoryByKey(BTC_LOCAL_SURE_HISTORY_KEY, effectiveBtcSureHistory);
   }, [effectiveBtcSureHistory]);
 
   // Restore any orphaned ACTIVE signal for XAUUSD

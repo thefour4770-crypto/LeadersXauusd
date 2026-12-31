@@ -10,10 +10,22 @@ export function isValidFirestoreId(id: string | undefined | null): id is string 
   return typeof id === 'string' && VALID_DOC_ID_RE.test(id);
 }
 
+// Fresh New Year 2027 reset (2027-01-01 00:00:00 IST = 2026-12-31T18:30:00.000Z)
+export const SURE_HISTORY_RESET_CUTOFF_ISO = '2026-12-31T18:30:00.000Z';
+
 function safeTimeMs(iso: string | undefined): number {
   if (!iso) return 0;
   const ms = new Date(iso).getTime();
   return Number.isFinite(ms) ? ms : 0;
+}
+
+export function filterSignalsAfterResetCutoff(
+  entries: SureSignalEntry[],
+  cutoffIso: string = SURE_HISTORY_RESET_CUTOFF_ISO
+): SureSignalEntry[] {
+  const cutoffMs = safeTimeMs(cutoffIso);
+  if (cutoffMs <= 0) return entries;
+  return entries.filter((entry) => safeTimeMs(entry.createdAt) >= cutoffMs);
 }
 
 function mergePartialTpFields(primary: SureSignalEntry, fallback: SureSignalEntry): SureSignalEntry {
