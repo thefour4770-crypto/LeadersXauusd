@@ -2866,7 +2866,7 @@ test('47. XAU SURE unlocks 15M-led intraday entry with 1H EMA9 alignment, overri
   assert.equal(resStaleOverride.evaluation.trend1H.bias, 'NEUTRAL');
 });
 
-test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) and blocks nearby 5M resistance (<0.55R)', () => {
+test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) and blocks nearby 5M resistance (<0.35R)', () => {
   const indicators = createAutoPerfectIndicators();
 
   // 1. Late-night sleep hours (21:00 UTC Mon-Thu = 02:30 AM IST) pause fresh XAU SURE entries cleanly
@@ -2904,7 +2904,7 @@ test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) 
     `Expected London & New York session pause detail, got ${resSleepBlocked.evaluation.mandatoryGates[6].detail}`
   );
 
-  // 2. Nearby 5M swing resistance sitting < 0.55R above entry blocks BUY chase into immediate ceiling
+  // 2. Nearby 5M swing resistance sitting < 0.35R above entry blocks BUY chase into immediate ceiling
   const bullResWall = buildBullishDatasets(3780);
   const last5mClose = bullResWall.datasets.tf5m.candles[bullResWall.datasets.tf5m.candles.length - 1].close;
   const c1mDelta = last5mClose - bullResWall.datasets.tf1m.candles[bullResWall.datasets.tf1m.candles.length - 1].close;
@@ -2938,7 +2938,7 @@ test('48. XAU SURE enforces London & New York active sessions (07:00-20:00 UTC) 
   assert.equal(resBlocked5mWall.evaluation.mandatoryGates[6].passed, false);
   assert.ok(
     resBlocked5mWall.evaluation.mandatoryGates[6].detail.includes('Nearby 5M resistance'),
-    `Expected nearby 5M resistance block, got ${resBlocked5mWall.evaluation.mandatoryGates[6].detail}`
+    `Expected nearby 5M resistance block (<0.35R), got ${resBlocked5mWall.evaluation.mandatoryGates[6].detail}`
   );
 });
 

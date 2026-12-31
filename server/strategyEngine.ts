@@ -2383,7 +2383,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         mode === 'SURE' &&
         closeResLevel != null &&
         closeResLevel > spotEntry &&
-        closeResLevel - spotEntry < stopDistance * 0.55;
+        closeResLevel - spotEntry < stopDistance * 0.35;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
         structuralTarget != null
@@ -2403,7 +2403,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
         : closeResBlocked && closeResLevel != null
-        ? `Nearby 5M resistance at $${closeResLevel.toFixed(2)} blocks clear upside runway (< 0.55R).`
+        ? `Nearby 5M resistance at $${closeResLevel.toFixed(2)} blocks clear upside runway (< 0.35R).`
         : blockingWall != null
         ? `Major 1H resistance at $${blockingWall.toFixed(2)} blocks 1:${minRrFloor.toFixed(1)} minimum R:R.`
         : `Entry $${spotEntry.toFixed(2)} · SL $${rawStop.toFixed(2)} · Single TP $${singleTp.toFixed(2)} (1:${rrNum.toFixed(2)} R:R, Spread $${feedIntegrity.spreadUsd?.toFixed(2)}).`;
@@ -2494,7 +2494,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         mode === 'SURE' &&
         closeSupLevel != null &&
         closeSupLevel < spotEntry &&
-        spotEntry - closeSupLevel < stopDistance * 0.55;
+        spotEntry - closeSupLevel < stopDistance * 0.35;
       const defaultRrMult = mode === 'SURE' ? (is15mLed ? 1.33 : 1.35) : 1.54;
       const bufferedStructuralTarget =
         structuralTarget != null
@@ -2514,7 +2514,7 @@ export function evaluateStrictMultiTimeframeStrategy(
         : !validStop
         ? `Stop distance $${stopDistance.toFixed(2)} outside valid [$${minStopDist.toFixed(2)}–$${maxStopDist.toFixed(2)}] volatility corridor.`
         : closeSupBlocked && closeSupLevel != null
-        ? `Nearby 5M support at $${closeSupLevel.toFixed(2)} blocks clear downside runway (< 0.55R).`
+        ? `Nearby 5M support at $${closeSupLevel.toFixed(2)} blocks clear downside runway (< 0.35R).`
         : blockingWall != null
         ? `Major 1H support at $${blockingWall.toFixed(2)} blocks 1:${minRrFloor.toFixed(1)} minimum R:R.`
         : `Entry $${spotEntry.toFixed(2)} · SL $${rawStop.toFixed(2)} · Single TP $${singleTp.toFixed(2)} (1:${rrNum.toFixed(2)} R:R, Spread $${feedIntegrity.spreadUsd?.toFixed(2)}).`;

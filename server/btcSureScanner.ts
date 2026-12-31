@@ -44,7 +44,7 @@ import { sendBtcSureOutcomeWebPush, sendBtcSureSignalWebPush } from './btcWebPus
 
 export const BTC_SURE_SCAN_INTERVAL_MS = 60_000;
 const SCAN_SECOND_OFFSET_MS = 3_000;
-const POST_TP_COOLDOWN_MS = 2 * 60_000;
+const POST_TP_COOLDOWN_MS = 240 * 60_000; // Wait 4h after TP/BE hit before same-direction re-entry to avoid chasing the same wave
 const POST_SL_SAME_DIR_COOLDOWN_MS = 90 * 60_000;
 const POST_SL_ANY_COOLDOWN_MS = 15 * 60_000;
 const CONSECUTIVE_SL_COOLDOWN_MS = 90 * 60_000;
